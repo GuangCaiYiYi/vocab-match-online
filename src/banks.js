@@ -1,4 +1,5 @@
 import baseWordsJson from '../data/words.json' with { type: 'json' };
+import juniorHighJson from '../data/juniorhigh.json' with { type: 'json' };
 import highSchoolJson from '../data/highschool.json' with { type: 'json' };
 
 export const MIN_PLAYERS = 2;
@@ -35,6 +36,7 @@ export const REACTIONS = [
 ];
 
 const BASE_BANK_ID = 'builtin';
+const JUNIOR_HIGH_BANK_ID = 'builtin-junior';
 const HIGH_SCHOOL_BANK_ID = 'builtin-hs';
 const ALL_LEVEL = '全部';
 
@@ -91,6 +93,7 @@ function summarizeLevels(words) {
 }
 
 const baseWords = normalizeWords(baseWordsJson);
+const juniorHighWords = normalizeWords(juniorHighJson.words || []);
 
 const highSchoolScopes = new Map();
 const highSchoolScopeGroups = [];
@@ -149,6 +152,11 @@ const baseLevels = LEVELS.map((level) => {
   return { id: level, label: level, wordCount: words.length, pairCount: countPairs(words) };
 });
 
+const juniorHighLevels = LEVELS.map((level) => {
+  const words = level === ALL_LEVEL ? juniorHighWords : juniorHighWords.filter((w) => w.level === level);
+  return { id: level, label: level, wordCount: words.length, pairCount: countPairs(words) };
+});
+
 const highSchoolBooks = highSchoolScopeGroups.map((group) => ({
   id: group.book.id,
   name: group.name,
@@ -184,6 +192,15 @@ const metadata = {
       scopes: null
     },
     {
+      id: JUNIOR_HIGH_BANK_ID,
+      name: cleanText(juniorHighJson.name, 80) || '人教版初中英语（2024新课标）基础词库',
+      kind: 'base',
+      totalWords: juniorHighWords.length,
+      pairCount: countPairs(juniorHighWords),
+      levels: juniorHighLevels,
+      scopes: null
+    },
+    {
       id: HIGH_SCHOOL_BANK_ID,
       name: cleanText(highSchoolJson.name, 80) || '高中英语（人教版·新课标）',
       kind: 'textbook',
@@ -204,9 +221,10 @@ const metadata = {
   ]
 };
 
+const banksById = new Map(metadata.banks.map((bank) => [bank.id, bank]));
+
 function getBank(bankId) {
-  const bank = bankId === HIGH_SCHOOL_BANK_ID ? metadata.banks[1] : metadata.banks[0];
-  return bank;
+  return banksById.get(bankId) || metadata.banks[0];
 }
 
 function getPairCount(bankId, scopeId, level) {
@@ -224,14 +242,17 @@ function getPool(bankId, scopeId, level) {
     const scope = highSchoolScopes.get(scopeId || 'all');
     return scope ? scope.words : null;
   }
+  const bankWords = bankId === JUNIOR_HIGH_BANK_ID ? juniorHighWords : baseWords;
   const wanted = normalizeLevel(level);
-  if (wanted === ALL_LEVEL) return baseWords;
-  return baseWords.filter((word) => word.level === wanted);
+  if (wanted === ALL_LEVEL) return bankWords;
+  return bankWords.filter((word) => word.level === wanted);
 }
 
 export function validateSettings(input, options) {
   const raw = input && typeof input === 'object' ? input : {};
-  const bankId = raw.bankId === HIGH_SCHOOL_BANK_ID ? HIGH_SCHOOL_BANK_ID : BASE_BANK_ID;
+  const bankId = raw.bankId === HIGH_SCHOOL_BANK_ID || raw.bankId === JUNIOR_HIGH_BANK_ID
+    ? raw.bankId
+    : BASE_BANK_ID;
   const bank = getBank(bankId);
   const size = Number(raw.size);
   if (!SIZES.includes(size)) {

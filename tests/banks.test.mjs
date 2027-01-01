@@ -25,10 +25,18 @@ test('联机词库元数据与单机词库一致', () => {
   assert.equal(meta.maxPlayers, 10);
   assert.deepEqual(meta.sizes, [5, 8, 12]);
   const base = meta.banks.find((b) => b.id === 'builtin');
+  const junior = meta.banks.find((b) => b.id === 'builtin-junior');
   const high = meta.banks.find((b) => b.id === 'builtin-hs');
   assert.equal(base.totalWords, 2366);
   assert.deepEqual(base.levels.map((l) => [l.id, l.wordCount]), [
     ['简单', 685], ['中等', 1157], ['困难', 524], ['全部', 2366]
+  ]);
+  assert.equal(meta.banks.length, 3);
+  assert.equal(junior.name, '人教版初中英语（2024新课标）基础词库');
+  assert.equal(junior.totalWords, 2286);
+  assert.equal(junior.pairCount, 2259);
+  assert.deepEqual(junior.levels.map((l) => [l.id, l.wordCount]), [
+    ['简单', 1043], ['中等', 882], ['困难', 361], ['全部', 2286]
   ]);
   assert.equal(high.totalWords, 2590);
   assert.equal(high.pairCount, 2584);
@@ -44,6 +52,7 @@ test('默认设置有效，非法设置会被拒绝', () => {
   assert.equal(validateSettings({ bankId: 'builtin', size: 7 }).ok, false);
   assert.equal(validateSettings({ bankId: 'builtin-hs', scopeId: 'unit:99:99', size: 8 }).ok, false);
   assert.equal(validateSettings({ bankId: 'builtin', level: '简单', size: 12 }).ok, true);
+  assert.equal(validateSettings({ bankId: 'builtin-junior', level: '简单', size: 12 }).ok, true);
 });
 
 test('所有高中范围都能抽满 12 对且不重复', () => {
@@ -67,6 +76,21 @@ test('基础词库各难度都能抽满 12 对且不重复', () => {
       const checked = validateSettings({ bankId: 'builtin', level, size });
       assert.equal(checked.ok, true);
       const board = pickBoard({ bankId: 'builtin', level, size });
+      assert.equal(board.words.length, size);
+      assert.equal(new Set(board.words.map((w) => w.word)).size, size);
+      assert.equal(new Set(board.words.map((w) => w.answer)).size, size);
+    }
+  }
+});
+
+test('初中英语词库各难度都能抽满 12 对且不重复', () => {
+  const bank = meta.banks.find((b) => b.id === 'builtin-junior');
+  assert.equal(bank.name, '人教版初中英语（2024新课标）基础词库');
+  for (const level of ['简单', '中等', '困难', '全部']) {
+    for (const size of meta.sizes) {
+      const checked = validateSettings({ bankId: 'builtin-junior', level, size });
+      assert.equal(checked.ok, true);
+      const board = pickBoard({ bankId: 'builtin-junior', level, size });
       assert.equal(board.words.length, size);
       assert.equal(new Set(board.words.map((w) => w.word)).size, size);
       assert.equal(new Set(board.words.map((w) => w.answer)).size, size);
