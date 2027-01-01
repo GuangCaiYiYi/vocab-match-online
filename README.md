@@ -1,0 +1,80 @@
+# 词汇消消乐 · 联机版
+
+Cloudflare Workers + Durable Objects + WebSocket 实现的联机对战版；同一个 Worker 也托管单机版，线上地址是：
+
+- 单机版（根路径）：<https://word.589155.xyz/>
+- 联机版：<https://word.589155.xyz/online/>
+- 单机版源码仓库：<https://github.com/GuangCaiYiYi/vocab-match-game/>
+
+## 功能
+
+- 2–10 人，每人一台设备、各自一块题板，用房间码加入。
+- 房主选择人数、词库（基础/高中英语）、高中范围、难度和每块题板对数（5/8/12 对）。
+- 玩家准备后由房主开始；服务端生成题板、计时、同步进度并裁定先清空者获胜。
+- 自动断线重连（刷新页面即可恢复）；房主离开后自动转交房主。
+- 支持再来一局、返回房间。
+- 第一版只使用内置基础词库和高中英语词库，不支持共享本机自定义词库。
+
+## 目录
+
+| 路径 | 说明 |
+| --- | --- |
+| `src/worker.js` | Worker 入口，静态资源、`/online/api` 和 WebSocket 路由 |
+| `src/room.js` | 每个房间的 Durable Object，房间状态、消息处理、存储与重连 |
+| `src/banks.js` | 内置词库元数据与抽题算法（和单机版抽题规则一致） |
+| `data/` | 基础词库与高中英语词库 JSON |
+| `public/online/` | 联机版页面、样式和前端逻辑 |
+| `public/index.html` | 单机版构建产物副本（由 `vocab-match-game` 仓库构建） |
+| `tests/banks.test.mjs` | 词库元数据、范围、抽题唯一性与边界测试 |
+| `wrangler.toml` | Workers / Durable Object / Assets 配置 |
+
+## 本地开发
+
+```sh
+npx wrangler dev --port 8787
+# 打开 http://127.0.0.1:8787/online/
+```
+
+本地单元测试：
+
+```sh
+node --test tests/banks.test.mjs
+```
+
+## 部署
+
+```sh
+npx wrangler deploy
+```
+
+Worker 名：`vocab-match-online`。Cloudflare 自定义域 `word.589155.xyz` 绑定到这个 Worker（Cloudflare 控制台/API 绑定；如果重新部署后自定义域丢失，请在 Workers & Pages → vocab-match-online → Settings → Domains & Routes 重新绑定）。
+
+DNS 迁移时曾经删除 GitHub Pages 指向的旧 `word` CNAME；Cloudflare 已为这个自定义域创建托管 DNS 记录，GitHub Pages 不再占用 `word.589155.xyz`。
+
+## Worker 路由
+
+- `GET /`：单机版（静态文件）。
+- `GET /online/`：联机版页面。
+- `GET /online/api/health`、`GET /online/api/meta`：联机版健康检查和词库元数据。
+- `WS /online/ws?mode=create|join|resume&code=XXXXX`：房间 WebSocket。
+- `GET /api/health`：返回不含词库接口的静态站点健康信息，避免单机版把它当作本地词库服务器。
+
+## WebSocket 消息
+
+连接查询参数：
+
+- 创建：`mode=create&code=房间码&name=昵称&maxPlayers=2..10&settings=<JSON>`
+- 加入：`mode=join&code=房间码&name=昵称`
+- 恢复：`mode=resume&code=房间码&playerId=...&token=...`
+
+服务端 → 客户端：`session`（含玩家令牌）、`state`（房间快照；开局后只带自己的题板）、`error`。
+
+客户端 → 服务端：`ready`、`settings`（仅房主，仅房间阶段）、`start`（仅房主）、`toLobby`（仅房主，仅结算后）、`progress`、`leave`。
+
+恢复令牌只保存在浏览器和 Durable Object 中，不会广播给其他玩家；房间 30 分钟无活动会被清理。此版本没有账号系统，适合朋友间使用。
+
+## 说明
+
+- 房间和状态按房间码分配 Durable Object；状态持久化在 Durable Object storage，客户端刷新后按令牌恢复。
+- 服务端是回合和进度的最终裁决者；客户端只负责本机卡片操作并上报进度。
+- 根路径单机版产物可在单机版仓库的源码目录重新构建后，复制到本项目的 `public/index.html`。

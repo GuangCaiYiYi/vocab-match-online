@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover">
+  <meta name="description" content="词汇消消乐联机版：创建房间，和 2–10 位朋友各自用设备进行单词配对对战。">
+  <meta name="theme-color" content="#f6f6f4">
+  <meta name="color-scheme" content="light">
+  <title>词汇消消乐 · 联机</title>
+  <link rel="icon" href="/online/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/online/base.css">
+  <link rel="stylesheet" href="/online/online.css">
+</head>
+<body class="online-body">
+  <header class="topbar online-topbar">
+    <a class="brand" href="/online/" aria-label="词汇消消乐联机版首页">
+      <span class="brand-mark" aria-hidden="true">词</span>
+      <span class="brand-copy">
+        <span class="brand-title">词汇消消乐</span>
+        <span class="brand-sub">ONLINE</span>
+      </span>
+    </a>
+    <nav class="topnav" aria-label="联机版导航">
+      <a class="navbtn" id="linkSingle" href="/">单机版</a>
+      <button class="navbtn theme-btn" id="btnTheme" type="button" aria-label="更改强调色" aria-haspopup="true" aria-expanded="false">
+        <span class="theme-swatch" aria-hidden="true"></span>
+        <span class="theme-btn-label">主题</span>
+      </button>
+    </nav>
+    <div class="theme-menu" id="themeMenu" hidden role="menu" aria-label="强调色">
+      <div class="theme-menu-title">强调色</div>
+      <div class="theme-options" id="themeOptions"></div>
+      <label class="theme-custom" for="accentCustom">
+        <span>自定义颜色</span>
+        <input type="color" id="accentCustom" value="#111111">
+      </label>
+      <p class="theme-hint">默认是黑白双色，也可以换成你喜欢的颜色。</p>
+    </div>
+  </header>
+
+  <main class="online-main">
+    <section class="online-home" id="homeView">
+      <header class="online-hero">
+        <p class="eyebrow">PLAY TOGETHER</p>
+        <h1 class="title">联机对战</h1>
+        <p class="subtitle">每人一台设备，各自一块题板。输入房间码加入，先清空题板者获胜。</p>
+      </header>
+
+      <div class="online-card home-card">
+        <div class="home-card-top">
+          <label class="home-name-field" for="homeName">
+            <span class="field-label">你的昵称</span>
+            <input id="homeName" type="text" maxlength="16" autocomplete="nickname" placeholder="输入昵称">
+          </label>
+          <div class="home-tabs" role="tablist" aria-label="进入房间方式">
+            <button class="home-tab on" id="tabCreate" type="button" role="tab" aria-selected="true">创建房间</button>
+            <button class="home-tab" id="tabJoin" type="button" role="tab" aria-selected="false">加入房间</button>
+          </div>
+        </div>
+
+        <div class="home-pane" id="homeCreate">
+          <div class="home-create-grid">
+            <label class="online-field" for="homeMaxPlayers">
+              <span class="field-label">房间人数</span>
+              <select id="homeMaxPlayers" aria-label="房间人数"></select>
+            </label>
+            <div id="homeSettings" class="home-settings">
+              <p class="hint-line">词库加载中…</p>
+            </div>
+          </div>
+          <div class="start-row">
+            <button class="btn-big" id="btnCreate" type="button" disabled>创建房间</button>
+          </div>
+          <p class="hint-line home-hint">创建后把房间码发给朋友；房主可以在房间里继续调整词库、难度和每块题板的对数。</p>
+        </div>
+
+        <div class="home-pane" id="homeJoin" hidden>
+          <label class="online-field home-room-field" for="homeRoom">
+            <span class="field-label">房间码</span>
+            <input id="homeRoom" type="text" maxlength="5" autocomplete="off" spellcheck="false" autocapitalize="characters" inputmode="text" placeholder="例如 ABC12">
+          </label>
+          <div class="start-row">
+            <button class="btn-big" id="btnJoin" type="button" disabled>加入房间</button>
+          </div>
+          <p class="hint-line home-hint">收到邀请链接时，房间码会自动填好。没有房间码就先让朋友创建一个。</p>
+        </div>
+      </div>
+
+      <p class="online-footnote">联机版单独部署在 Cloudflare；单机版仍然可以离线玩，顶部「单机版」可随时返回。</p>
+    </section>
+
+    <section class="online-view" id="lobbyView" hidden>
+      <div class="online-head">
+        <div>
+          <p class="eyebrow">ROOM LOBBY</p>
+          <h1 class="online-heading">房间 <span class="room-code" id="lobbyCode">-----</span></h1>
+          <p class="online-lead" id="lobbyLead">把房间码发给朋友，等大家准备好后由房主开始。</p>
+        </div>
+        <div class="online-head-actions">
+          <button class="btn-small" id="btnCopyCode" type="button">复制房间码</button>
+          <button class="btn-small ghost" id="btnCopyLink" type="button">复制邀请链接</button>
+        </div>
+      </div>
+
+      <div class="lobby-grid">
+        <section class="online-card">
+          <div class="section-head">
+            <span class="section-kicker">PLAYERS</span>
+            <h2>房间成员 <span class="lobby-count" id="lobbyCount"></span></h2>
+          </div>
+          <div class="lobby-players" id="lobbyPlayers"></div>
+          <p class="hint-line" id="lobbyHint"></p>
+        </section>
+
+        <section class="online-card lobby-settings-card">
+          <div class="section-head">
+            <span class="section-kicker">SETTINGS</span>
+            <h2>对局设置</h2>
+          </div>
+          <div id="lobbySettings"></div>
+          <div class="lobby-controls">
+            <button class="btn-big compact" id="btnReady" type="button" hidden>准备</button>
+            <button class="btn-big compact" id="btnStart" type="button" hidden>开始游戏</button>
+          </div>
+          <p class="hint-line" id="lobbyStatus"></p>
+          <div class="lobby-footer">
+            <button class="btn-small danger" id="btnLeaveLobby" type="button">离开房间</button>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section class="online-game" id="gameView" hidden>
+      <div class="hud game-hud">
+        <div class="hud-title">房间 <b id="gameRoom">-----</b> · <b id="gameBank">--</b></div>
+        <div class="hud-meta">
+          <span class="hud-room-mobile">房间 <b id="gameRoomMobile">-----</b> · </span>
+          <span>用时 <b id="gameClock">0</b> 秒</span>
+          <span class="hud-sep">·</span>
+          <span>你剩 <b id="gameLeft">0</b> 对</span>
+        </div>
+        <div class="hud-actions">
+          <button class="hud-btn" id="btnQuitGame" type="button">退出房间</button>
+        </div>
+      </div>
+      <div class="game-layout">
+        <div class="own-board-wrap" id="ownBoardWrap"></div>
+        <aside class="opponents">
+          <div class="section-head">
+            <span class="section-kicker">PLAYERS</span>
+            <h2>进度</h2>
+          </div>
+          <div class="opponent-list" id="opponentList"></div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <div class="result" id="resultView" role="dialog" aria-modal="true" aria-labelledby="resTitle">
+    <div class="panel">
+      <p class="eyebrow">ROUND COMPLETE</p>
+      <h2 id="resTitle">本局结束</h2>
+      <div class="res-body" id="resBody"></div>
+      <div class="panel-actions" id="resActions"></div>
+    </div>
+  </div>
+
+  <div class="online-banner" id="connectionBanner" role="status" aria-live="polite" hidden>
+    <span class="online-banner-dot" aria-hidden="true"></span>
+    <span id="connectionBannerText">连接断开，正在重连…</span>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <noscript>需要启用 JavaScript 才能运行联机版。</noscript>
+  <script src="/online/online.js"></script>
+</body>
+</html>
