@@ -14,9 +14,15 @@
   ];
   const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const MIN_SIZE = 5;
+  const FALLBACK_COOLDOWNS = { match: 800, miss: 1500 };
+  const FALLBACK_STICKER_LABELS = [
+    '微笑', '大笑', '流泪', '大哭', '脸红', '眼泪汪汪', '飞吻', '呆呆',
+    '墨镜', '惊讶', '问号', '挥手', '点赞', '思考', '鼓掌', '握手',
+    '抱抱', '双手合十', '花', '舞动', '日', '月', '礼花', '爱心'
+  ];
 
   const app = {
-    version: '1.0.0',
+    version: '1.1.0',
     meta: null,
     bootHandled: false,
     homeDraft: null,
@@ -30,6 +36,7 @@
     recovering: false,
     serverOffset: 0,
     myGame: null,
+    spectatorGame: null,
     forceRebuild: false,
     pendingCreate: null,
     pendingJoin: null,
@@ -73,6 +80,34 @@
       out[j] = tmp;
     }
     return out;
+  }
+  function cooldownMs(action) {
+    const table = app.meta && app.meta.cooldowns;
+    const value = Number(table && table[action]);
+    if (Number.isFinite(value) && value >= 0) return value;
+    return FALLBACK_COOLDOWNS[action] || 0;
+  }
+  function stickerList() {
+    const source = app.meta && Array.isArray(app.meta.reactions) ? app.meta.reactions : [];
+    if (source.length) {
+      return source
+        .filter(function (item) { return item && item.id; })
+        .map(function (item) {
+          const id = String(item.id);
+          return {
+            id: id,
+            label: String(item.label || ('表情 ' + id)),
+            src: item.src || ('/online/stickers/' + id + '.png')
+          };
+        });
+    }
+    return FALLBACK_STICKER_LABELS.map(function (label, index) {
+      const id = String(index + 1).padStart(2, '0');
+      return { id: id, label: label, src: '/online/stickers/' + id + '.png' };
+    });
+  }
+  function stickerById(id) {
+    return stickerList().find(function (item) { return item.id === String(id); }) || null;
   }
   function safeStoreGet(key) {
     try { return window.localStorage.getItem(key); } catch (err) { return null; }
@@ -198,6 +233,7 @@
     document.addEventListener('keydown', function (event) {
       if (event.key !== 'Escape') return;
       if (!$('themeMenu').hidden) setThemeMenu(false);
+      closeStickerPicker();
     });
   }
 
@@ -588,6 +624,7 @@
           throw new Error('词库数据格式错误');
         }
         app.meta = data;
+        renderStickerPicker();
         app.homeDraft = adjustSettings(app.homeDraft || defaultSettings());
         const nameInput = $('homeName');
         if (nameInput) nameInput.value = app.homeName || '';
@@ -655,6 +692,7 @@
     const home = $('homeView');
     const lobby = $('lobbyView');
     const game = $('gameView');
+    const changed = app.view !== view;
     if (home) home.hidden = view !== 'home';
     if (lobby) lobby.hidden = view !== 'lobby';
     if (game) game.hidden = view !== 'game';
@@ -662,6 +700,7 @@
     app.view = view;
     if (view !== 'game') setThemeMenu(false);
     if (view !== 'game') hideResult();
+    if (changed) closeStickerPicker();
   }
   function setDocumentTitle(room) {
     document.title = room ? '房间 ' + room.code + ' · 词汇消消乐联机' : '词汇消消乐 · 联机';
@@ -670,23 +709,28 @@
     const room = app.room;
     if (!room || !app.meta) return;
     const me = app.you;
-    $('lobbyCode').textContent = room.code;
     const active = room.players.filter(function (p) { return !p.leftRoom; });
+    const isHost = me.id === room.hostId;
+    const spectator = room.spectator || null;
+    const hostIsSpectator = !!(spectator && spectator.id === room.hostId);
+    $('lobbyCode').textContent = room.code;
     $('lobbyCount').textContent = active.length + ' / ' + room.maxPlayers;
-    const host = active.find(function (p) { return p.id === room.hostId; });
-    $('lobbyLead').textContent = active.length >= room.maxPlayers
-      ? '房间已满，准备后由房主开始。'
-      : '把房间码发给朋友，等大家准备好后由房主开始。';
+    $('lobbyLead').textContent = hostIsSpectator
+      ? '房主正在观战席，玩家准备好后由房主开始。'
+      : (active.length >= room.maxPlayers
+        ? '玩家名额已满，准备后由房主开始。'
+        : '把房间码发给朋友，等大家准备好后由房主开始。');
     $('lobbyHint').textContent = active.length < 2
       ? '至少需要 2 名玩家才能开始。把房间码发给朋友吧。'
       : (active.length >= room.maxPlayers
-        ? '房间已满，等待房主开始。'
+        ? '玩家名额已满，等待房主开始。'
         : '还能再加入 ' + (room.maxPlayers - active.length) + ' 名玩家。');
 
     const list = $('lobbyPlayers');
     clearNode(list);
     active.slice().sort(function (a, b) { return a.number - b.number; }).forEach(function (player) {
       const row = createEl('div', 'lobby-player');
+      row.dataset.memberId = player.id;
       row.appendChild(createEl('span', 'pavatar', String(player.number)));
       const main = createEl('div', 'lobby-player-main');
       const nameLine = createEl('div', 'lobby-player-name');
@@ -713,9 +757,52 @@
       list.appendChild(row);
     });
 
-    const isHost = me.id === room.hostId;
+    const hostRoleBox = $('hostRoleBox');
+    if (hostRoleBox) hostRoleBox.hidden = !isHost;
+    if (isHost) {
+      const btnPlayer = $('hostRolePlayer');
+      const btnSpectator = $('hostRoleSpectator');
+      if (btnPlayer) {
+        btnPlayer.classList.toggle('on', !hostIsSpectator);
+        btnPlayer.setAttribute('aria-pressed', hostIsSpectator ? 'false' : 'true');
+        btnPlayer.disabled = !app.connected || (hostIsSpectator && active.length >= room.maxPlayers);
+      }
+      if (btnSpectator) {
+        btnSpectator.classList.toggle('on', hostIsSpectator);
+        btnSpectator.setAttribute('aria-pressed', hostIsSpectator ? 'true' : 'false');
+        btnSpectator.disabled = !app.connected;
+      }
+    }
+
+    const watchSeat = $('watchSeat');
+    if (watchSeat) {
+      clearNode(watchSeat);
+      const watchHead = createEl('div', 'watch-seat-head');
+      watchHead.appendChild(createEl('span', 'watch-seat-label', '观战席'));
+      watchHead.appendChild(createEl('span', 'watch-seat-note', hostIsSpectator ? '房主观战中' : '仅房主可坐'));
+      watchSeat.appendChild(watchHead);
+      if (spectator) {
+        const row = createEl('div', 'watch-seat-row');
+        row.dataset.memberId = spectator.id;
+        row.appendChild(createEl('span', 'pavatar', '观'));
+        const main = createEl('div', 'watch-seat-main');
+        const nameLine = createEl('div', 'watch-seat-name');
+        nameLine.appendChild(createEl('span', 'lobby-name', spectator.name));
+        nameLine.appendChild(createEl('span', 'badge', '房主'));
+        if (me.id === spectator.id) nameLine.appendChild(createEl('span', 'badge', '你'));
+        main.appendChild(nameLine);
+        main.appendChild(createEl('div', 'watch-seat-meta',
+          '仅观战' + (spectator.connected ? '' : ' · 离线') + ' · 不占用玩家名额'));
+        row.appendChild(main);
+        watchSeat.appendChild(row);
+      } else {
+        watchSeat.appendChild(createEl('div', 'watch-seat-empty',
+          isHost ? '空着。房主可以在上方切换为「仅观战」。' : '空着。只有房主可以坐观战席。'));
+      }
+    }
+
     const connected = active.filter(function (p) { return p.connected; });
-    const missingReady = connected.filter(function (p) { return p.id !== room.hostId && !p.ready; });
+    const missingReady = connected.filter(function (p) { return !p.ready; });
     const canStart = active.length >= 2 && connected.length >= 2 && missingReady.length === 0 && app.connected;
     const settingsBox = $('lobbySettings');
     if (isHost) {
@@ -789,6 +876,19 @@
     const leftEl = $('gameLeft');
     if (leftEl) leftEl.textContent = String(Math.max(0, game.total - game.cleared));
   }
+  function updateCooldownState(game) {
+    if (!game || !game.refs || !game.refs.cool || !game.refs.board) return;
+    const remaining = game.lockedUntil ? Math.max(0, game.lockedUntil - Date.now()) : 0;
+    if (game.done || remaining <= 0) {
+      game.refs.cool.hidden = true;
+      game.refs.board.classList.remove('is-cooling');
+      if (game.lockedUntil && remaining <= 0) game.lockedUntil = 0;
+      return;
+    }
+    game.refs.cool.textContent = '冷却 ' + (remaining / 1000).toFixed(1) + ' 秒';
+    game.refs.cool.hidden = false;
+    game.refs.board.classList.add('is-cooling');
+  }
   function addCardLengthClass(labelEl, item) {
     const length = item.txt ? String(item.txt).length : 0;
     if (item.t === 'en') {
@@ -802,17 +902,25 @@
   function buildOwnBoard() {
     const round = currentRound();
     const you = app.you;
-    if (!round || !you || !Array.isArray(you.board) || !you.board.length) return false;
+    if (!round || !you || you.role !== 'player' || !Array.isArray(you.board) || !you.board.length) return false;
     const wrap = $('ownBoardWrap');
     clearNode(wrap);
     const total = you.board.length;
     const progress = you.progress || {};
-    const cleared = clamp(Number(progress.cleared) || 0, 0, total);
+    const hasClearedKeys = Array.isArray(progress.clearedKeys);
+    const clearedKeys = hasClearedKeys
+      ? progress.clearedKeys.map(Number).filter(function (k) { return Number.isInteger(k) && k >= 0 && k < total; })
+      : [];
+    const cleared = hasClearedKeys ? clearedKeys.length : clamp(Number(progress.cleared) || 0, 0, total);
+    const clearedKeySet = new Set(clearedKeys);
     const errorsCount = clamp(Number(progress.errors) || 0, 0, 1000000);
     const combo = clamp(Number(progress.combo) || 0, 0, 1000000);
     const maxCombo = Math.max(combo, clamp(Number(progress.maxCombo) || 0, 0, 1000000));
+    const serverNow = Date.now() + app.serverOffset;
+    const remainingCooldown = Number(progress.nextActionAt || 0) - serverNow;
     const boardEl = createEl('div', 'pboard online-board');
     boardEl.id = 'ownBoard';
+    boardEl.dataset.memberId = you.id;
     const head = createEl('div', 'phead');
     const avatar = createEl('span', 'pavatar', String(you.number || 1));
     avatar.setAttribute('aria-hidden', 'true');
@@ -855,9 +963,10 @@
       maxCombo: maxCombo,
       done: cleared >= total,
       sel: null,
+      lockedUntil: remainingCooldown > 0 ? Date.now() + remainingCooldown : 0,
       gone: gone,
       cardEls: cardEls,
-      refs: { board: boardEl, progress: fill, cleared: clearedEl, errors: errorEl, combo: comboEl }
+      refs: { board: boardEl, progress: fill, cleared: clearedEl, errors: errorEl, combo: comboEl, cool: null }
     };
     const zh = shuffleCopy(you.board.map(function (word, k) {
       return { t: 'zh', k: k, txt: word.answer, tag: '中', label: '中文释义：' + word.answer };
@@ -880,7 +989,7 @@
         handleCardChoice(item.t, item.k);
       });
       const cardKey = item.t + ':' + item.k;
-      if (item.k < cleared) {
+      if ((hasClearedKeys && clearedKeySet.has(item.k)) || (!hasClearedKeys && item.k < cleared)) {
         card.classList.add('gone');
         gone.add(cardKey);
       }
@@ -888,25 +997,31 @@
       cardsEl.appendChild(card);
     });
     boardEl.appendChild(cardsEl);
+    const coolBadge = createEl('div', 'cooldown-badge', '');
+    coolBadge.hidden = true;
+    boardEl.appendChild(coolBadge);
+    game.refs.cool = coolBadge;
     wrap.appendChild(boardEl);
     app.myGame = game;
     updateOwnStats();
+    updateCooldownState(game);
     return true;
   }
-  function sendProgress() {
-    const game = app.myGame;
-    if (!game) return;
-    sendMessage({
-      type: 'progress',
-      cleared: game.cleared,
-      errors: game.errors,
-      combo: game.combo,
-      maxCombo: game.maxCombo
-    });
+  function sendAction(event, matchedKey) {
+    if (!app.myGame) return false;
+    const message = { type: 'progress', event: event };
+    if (event === 'match') message.matchedKey = matchedKey;
+    return sendMessage(message);
   }
   function handleCardChoice(type, key) {
     const game = app.myGame;
-    if (!game || game.done || app.room.phase !== 'playing' || !app.connected) return;
+    const you = app.you;
+    if (!game || game.done || !you || you.role !== 'player' ||
+        !app.room || app.room.phase !== 'playing' || !app.connected) return;
+    if (Date.now() < (game.lockedUntil || 0)) {
+      updateCooldownState(game);
+      return;
+    }
     if (type !== 'zh' && type !== 'en') return;
     const cardKey = type + ':' + key;
     if (game.gone.has(cardKey)) return;
@@ -948,20 +1063,24 @@
       game.combo++;
       game.maxCombo = Math.max(game.maxCombo, game.combo);
       if (game.cleared >= game.total) game.done = true;
+      game.lockedUntil = Date.now() + cooldownMs('match');
       updateOwnStats();
-      sendProgress();
+      updateCooldownState(game);
+      sendAction('match', key);
       return;
     }
     game.combo = 0;
     game.errors++;
     selected.el.classList.add('wrong');
     cardEl.classList.add('wrong');
+    game.lockedUntil = Date.now() + cooldownMs('miss');
     updateOwnStats();
+    updateCooldownState(game);
     setTimeout(function () {
       selected.el.classList.remove('wrong');
       cardEl.classList.remove('wrong');
     }, 320);
-    sendProgress();
+    sendAction('miss');
   }
   function updateClock() {
     const clock = $('gameClock');
@@ -973,14 +1092,40 @@
       else if (app.room.phase === 'finished') ms = Number(round.elapsedMs) || 0;
     }
     clock.textContent = String(Math.floor(ms / 1000));
+    if (app.myGame) updateCooldownState(app.myGame);
   }
   function renderGameState() {
     const room = app.room;
     const round = currentRound();
     if (!room) return;
+    const spectating = !!(app.you && app.you.role === 'spectator');
     $('gameRoom').textContent = room.code;
     $('gameRoomMobile').textContent = room.code;
     $('gameBank').textContent = round ? round.bankName : (room.settings && room.settings.bankName) || '--';
+    const playerLayout = $('playerLayout');
+    const spectatorLayout = $('spectatorLayout');
+    if (playerLayout) playerLayout.hidden = spectating;
+    if (spectatorLayout) spectatorLayout.hidden = !spectating;
+    const leftWrap = $('gameLeftWrap');
+    if (leftWrap) leftWrap.hidden = spectating;
+    const watch = $('gameWatchBadge');
+    if (watch) {
+      if (spectating) {
+        watch.textContent = '观战中';
+        watch.hidden = false;
+      } else if (room.spectator) {
+        watch.textContent = '房主观战';
+        watch.hidden = false;
+      } else {
+        watch.hidden = true;
+      }
+    }
+    if (spectating) {
+      if (app.spectatorGame) updateSpectatorBoards();
+      updateClock();
+      renderActivityBar();
+      return;
+    }
     const myProgress = currentPlayerProgress();
     if (!app.myGame && myProgress) {
       const leftEl = $('gameLeft');
@@ -994,6 +1139,7 @@
     }
     updateClock();
     renderOpponents();
+    renderActivityBar();
   }
   function renderOpponents() {
     const list = $('opponentList');
@@ -1003,6 +1149,7 @@
     players.forEach(function (player) {
       const progress = player.progress || { cleared: 0, total: 0, left: 0, errors: 0, maxCombo: 0 };
       const row = createEl('div', 'opponent-row');
+      row.dataset.memberId = player.id;
       if (player.id === app.you.id) row.classList.add('is-own');
       if (!player.connected) row.classList.add('is-offline');
       const head = createEl('div', 'opponent-head');
@@ -1023,6 +1170,187 @@
         (player.id === app.you.id ? ' · 你' : '');
       row.appendChild(createEl('div', 'opponent-meta', metaText));
       list.appendChild(row);
+    });
+  }
+
+  function activityText(event) {
+    if (event.type === 'match') {
+      return '配对成功' +
+        (event.left != null ? ' · 剩 ' + event.left + ' 对' : '') +
+        (event.combo > 1 ? ' · 连对 ' + event.combo : '');
+    }
+    if (event.type === 'miss') {
+      return '配对失误' + (event.errors != null ? ' · 累计 ' + event.errors + ' 次' : '');
+    }
+    if (event.type === 'finish') {
+      return '完成' + (event.elapsedMs != null ? ' · ' + formatSeconds(event.elapsedMs) + ' 秒' : '');
+    }
+    return '';
+  }
+  function renderActivityBar() {
+    const list = $('activityList');
+    if (!list) return;
+    const feed = app.room && Array.isArray(app.room.feed) ? app.room.feed : [];
+    clearNode(list);
+    if (!feed.length) {
+      list.appendChild(createEl('span', 'activity-empty', '等待玩家操作…'));
+      return;
+    }
+    feed.slice().reverse().forEach(function (event) {
+      if (!event || !event.type) return;
+      const item = createEl('span', 'activity-item ' + event.type);
+      item.appendChild(createEl('span', 'act-avatar', event.number != null ? String(event.number) : '观'));
+      item.appendChild(createEl('span', 'act-name',
+        app.you && event.playerId === app.you.id ? '你' : (event.name || '玩家')));
+      if (event.type === 'reaction') {
+        const sticker = stickerById(event.sticker);
+        if (sticker) {
+          const img = document.createElement('img');
+          img.className = 'act-sticker';
+          img.src = sticker.src;
+          img.alt = sticker.label;
+          img.title = sticker.label;
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          item.appendChild(img);
+        }
+      } else {
+        item.appendChild(createEl('span', '', activityText(event)));
+      }
+      list.appendChild(item);
+    });
+    if (!list.childNodes.length) {
+      list.appendChild(createEl('span', 'activity-empty', '等待玩家操作…'));
+    }
+  }
+
+  function clearSpectatorGame() {
+    app.spectatorGame = null;
+    const container = $('spectatorBoards');
+    if (!container) return;
+    clearNode(container);
+    container.style.removeProperty('--n');
+    container.removeAttribute('data-count');
+  }
+  function buildSpectatorBoards() {
+    const round = currentRound();
+    const you = app.you;
+    if (!round || !you || you.role !== 'spectator' ||
+        !Array.isArray(you.spectatorBoards) || !you.spectatorBoards.length) {
+      clearSpectatorGame();
+      return false;
+    }
+    const container = $('spectatorBoards');
+    if (!container) return false;
+    const parts = you.spectatorBoards.slice().sort(function (a, b) {
+      return (Number(a.number) || 0) - (Number(b.number) || 0);
+    });
+    clearNode(container);
+    container.style.setProperty('--n', String(parts.length));
+    container.dataset.count = String(parts.length);
+    const boards = [];
+    parts.forEach(function (part) {
+      const total = Number(part.total) || (Array.isArray(part.words) ? part.words.length : 0);
+      const boardEl = createEl('div', 'pboard spectator-board');
+      boardEl.dataset.memberId = part.id;
+      boardEl.setAttribute('aria-label', (part.name || '玩家') + '的题板');
+
+      const head = createEl('div', 'phead');
+      const avatar = createEl('span', 'pavatar', String(part.number == null ? '?' : part.number));
+      avatar.setAttribute('aria-hidden', 'true');
+      const info = createEl('div', 'pinfo');
+      const nameEl = createEl('div', 'nm', part.name || '玩家');
+      nameEl.title = part.name || '玩家';
+      const progressEl = createEl('div', 'progress');
+      const fill = document.createElement('i');
+      progressEl.appendChild(fill);
+      info.appendChild(nameEl);
+      info.appendChild(progressEl);
+      const statEl = createEl('div', 'pstat');
+      const clearedEl = createEl('b', '', '0');
+      const errorEl = createEl('b', '', '0');
+      const comboEl = createEl('b', '', '0');
+      function addStat(label, value, suffix) {
+        const row = createEl('span', 'stat-row');
+        row.appendChild(createEl('span', 'stat-label', label));
+        row.appendChild(value);
+        if (suffix !== undefined) row.appendChild(createEl('span', 'stat-total', String(suffix)));
+        statEl.appendChild(row);
+      }
+      addStat('配对', clearedEl, '/' + total);
+      addStat('失误', errorEl);
+      addStat('连对', comboEl);
+      head.appendChild(avatar);
+      head.appendChild(info);
+      head.appendChild(statEl);
+      boardEl.appendChild(head);
+
+      const cardsEl = createEl('div', 'cards');
+      const pairEls = new Map();
+      const gone = new Set();
+      const hasKeys = Array.isArray(part.clearedKeys);
+      const keySet = new Set(hasKeys ? part.clearedKeys.map(Number) : []);
+      const cleared = hasKeys ? keySet.size : clamp(Number(part.cleared) || 0, 0, total);
+      const words = Array.isArray(part.words) ? part.words : [];
+      const zh = shuffleCopy(words.map(function (word, k) {
+        return { t: 'zh', k: k, txt: word.answer, tag: '中', label: '中文释义：' + word.answer };
+      }));
+      const en = shuffleCopy(words.map(function (word, k) {
+        const tag = [word.pos, word.ipa].filter(Boolean).join(' ');
+        return { t: 'en', k: k, txt: word.word, tag: tag || '英文', label: '英文单词：' + word.word };
+      }));
+      zh.concat(en).forEach(function (item) {
+        const card = createEl('div', 'card' + (item.t === 'en' ? ' en' : ''));
+        card.dataset.t = item.t;
+        card.dataset.k = String(item.k);
+        card.setAttribute('aria-label', item.label);
+        card.appendChild(createEl('span', 'tag', item.tag));
+        const textEl = createEl('span', 'ctext', item.txt);
+        addCardLengthClass(textEl, item);
+        card.appendChild(textEl);
+        if ((hasKeys && keySet.has(item.k)) || (!hasKeys && item.k < cleared)) {
+          card.classList.add('gone');
+          gone.add(item.t + ':' + item.k);
+        }
+        if (!pairEls.has(item.k)) pairEls.set(item.k, []);
+        pairEls.get(item.k).push(card);
+        cardsEl.appendChild(card);
+      });
+      boardEl.appendChild(cardsEl);
+      container.appendChild(boardEl);
+      boards.push({
+        id: part.id,
+        total: total,
+        boardEl: boardEl,
+        pairEls: pairEls,
+        gone: gone,
+        refs: { progress: fill, cleared: clearedEl, errors: errorEl, combo: comboEl }
+      });
+    });
+    app.spectatorGame = { roundId: round.id, boards: boards };
+    updateSpectatorBoards();
+    return true;
+  }
+  function updateSpectatorBoards() {
+    const game = app.spectatorGame;
+    if (!game || !app.you || !Array.isArray(app.you.spectatorBoards)) return;
+    const byId = new Map(app.you.spectatorBoards.map(function (part) { return [part.id, part]; }));
+    game.boards.forEach(function (entry) {
+      const part = byId.get(entry.id);
+      if (!part) return;
+      const total = Number(part.total) || entry.total;
+      const hasKeys = Array.isArray(part.clearedKeys);
+      const keySet = new Set(hasKeys ? part.clearedKeys.map(Number) : []);
+      const cleared = hasKeys ? keySet.size : clamp(Number(part.cleared) || 0, 0, total);
+      entry.refs.cleared.textContent = String(cleared);
+      entry.refs.errors.textContent = String(Number(part.errors) || 0);
+      entry.refs.combo.textContent = String(Number(part.combo) || 0);
+      entry.refs.progress.style.width = (total ? (cleared / total) * 100 : 0) + '%';
+      entry.pairEls.forEach(function (els, k) {
+        if ((hasKeys && keySet.has(k)) || (!hasKeys && k < cleared)) {
+          els.forEach(function (card) { card.classList.add('gone'); });
+        }
+      });
     });
   }
 
@@ -1061,6 +1389,7 @@
     const rankList = createEl('div', 'rank-list');
     (round.ranking || []).forEach(function (rank, index) {
       const row = createEl('div', 'rank-row' + (index === 0 ? ' first' : ''));
+      row.dataset.memberId = rank.id;
       row.appendChild(createEl('span', 'rank-pos', '#' + (index + 1)));
       const name = createEl('span', 'rank-name');
       name.appendChild(createEl('span', '', rank.name));
@@ -1094,6 +1423,12 @@
     } else {
       actions.appendChild(createEl('p', 'res-wait', '等待房主开始下一局…'));
     }
+    const react = createEl('button', 'btn-small ghost emoji-trigger', '表情');
+    react.type = 'button';
+    react.setAttribute('aria-haspopup', 'dialog');
+    react.setAttribute('aria-controls', 'stickerPicker');
+    react.setAttribute('aria-expanded', 'false');
+    actions.appendChild(react);
     const leave = createEl('button', 'btn-small danger', '退出房间');
     leave.type = 'button';
     leave.addEventListener('click', function () {
@@ -1109,6 +1444,117 @@
     } else {
       setView('home');
     }
+  }
+
+  /* ---------------- Stickers & reactions ---------------- */
+  function renderStickerPicker() {
+    const grid = $('stickerGrid');
+    if (!grid) return;
+    clearNode(grid);
+    stickerList().forEach(function (sticker) {
+      const btn = createEl('button', 'sticker-choice');
+      btn.type = 'button';
+      btn.dataset.sticker = sticker.id;
+      btn.title = sticker.label;
+      btn.setAttribute('aria-label', '发表情：' + sticker.label);
+      const img = document.createElement('img');
+      img.src = sticker.src;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      btn.appendChild(img);
+      btn.addEventListener('click', function (event) {
+        event.stopPropagation();
+        sendSticker(sticker.id);
+      });
+      grid.appendChild(btn);
+    });
+  }
+  function setStickerPicker(open) {
+    const picker = $('stickerPicker');
+    if (!picker) return;
+    if (open && !picker.querySelector('.sticker-choice')) renderStickerPicker();
+    picker.hidden = !open;
+    document.querySelectorAll('.emoji-trigger').forEach(function (btn) {
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+  function closeStickerPicker() {
+    setStickerPicker(false);
+  }
+  function toggleStickerPicker() {
+    const picker = $('stickerPicker');
+    if (!picker) return;
+    setStickerPicker(picker.hidden);
+  }
+  function sendSticker(id) {
+    if (!app.connected || !app.room) {
+      showToast('连接已断开，正在重连…', 'warn');
+      return;
+    }
+    if (sendMessage({ type: 'reaction', sticker: String(id) })) {
+      closeStickerPicker();
+    }
+  }
+  function reactionAnchorFor(playerId) {
+    const result = $('resultView');
+    const showResult = !!(result && result.classList.contains('show'));
+    const root = showResult ? result : (app.view === 'lobby' ? $('lobbyView') : (app.view === 'game' ? $('gameView') : null));
+    if (!root) return null;
+    const candidates = root.querySelectorAll('[data-member-id]');
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (el.dataset.memberId !== playerId) continue;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width && !rect.height) continue;
+      if (rect.bottom < 0 || rect.top > window.innerHeight || rect.right < 0 || rect.left > window.innerWidth) continue;
+      return { el: el, rect: rect };
+    }
+    if (showResult) {
+      const panel = result.querySelector('.panel');
+      if (panel) return { el: panel, rect: panel.getBoundingClientRect() };
+    } else if (app.view === 'game') {
+      const hud = $('gameView').querySelector('.hud');
+      if (hud) return { el: hud, rect: hud.getBoundingClientRect() };
+    } else if (app.view === 'lobby') {
+      const head = $('lobbyView').querySelector('.online-head');
+      if (head) return { el: head, rect: head.getBoundingClientRect() };
+    }
+    return null;
+  }
+  function showReactionBubble(message) {
+    if (!app.room || app.view === 'home') return;
+    const layer = $('reactionLayer');
+    if (!layer) return;
+    const sticker = stickerById(message.sticker);
+    if (!sticker) return;
+    const anchor = reactionAnchorFor(message.playerId);
+    let x = window.innerWidth / 2;
+    let y = 160;
+    if (anchor && anchor.rect) {
+      const rect = anchor.rect;
+      x = rect.left + Math.min(rect.width / 2, 150);
+      y = rect.top + Math.min(rect.height * 0.45, 150);
+    }
+    x = clamp(x + (Math.random() * 22 - 11), 58, Math.max(58, window.innerWidth - 58));
+    y = clamp(y, 190, Math.max(190, window.innerHeight - 24));
+    const bubble = createEl('div', 'reaction-bubble');
+    const img = document.createElement('img');
+    img.src = sticker.src;
+    img.alt = sticker.label;
+    bubble.appendChild(img);
+    bubble.appendChild(createEl('div', 'reaction-name', message.name || '玩家'));
+    bubble.style.left = x + 'px';
+    bubble.style.top = y + 'px';
+    layer.appendChild(bubble);
+    setTimeout(function () {
+      if (bubble.parentNode) bubble.parentNode.removeChild(bubble);
+    }, 2000);
+  }
+  function onReactionMessage(message) {
+    if (!message || typeof message.sticker !== 'string') return;
+    if (!app.room || app.view === 'home') return;
+    showReactionBubble(message);
   }
 
   /* ---------------- WebSocket ---------------- */
@@ -1185,6 +1631,7 @@
       if (!message || typeof message.type !== 'string') return;
       if (message.type === 'session') onSession(ws, message);
       else if (message.type === 'state') onState(ws, message);
+      else if (message.type === 'reaction') onReactionMessage(message);
       else if (message.type === 'error') onServerError(ws, message);
     };
     ws.onclose = function (event) {
@@ -1228,6 +1675,7 @@
         endConnecting();
         app.room = null;
         app.you = null;
+        clearSpectatorGame();
         setView('home');
         clearUrlRoom();
         setDocumentTitle(null);
@@ -1237,6 +1685,12 @@
         app.pendingJoin = null;
       }
       showToast(message.message || '操作失败，请重试。', 'err', 4500);
+      return;
+    }
+    if ((code === 'COOLDOWN' || code === 'BAD_MATCH' || code === 'BAD_PROGRESS') &&
+        app.room && app.room.phase === 'playing') {
+      app.forceRebuild = true;
+      showToast('操作节奏太快，正在同步最新进度。', 'warn', 2600);
       return;
     }
     showToast(message.message || '操作失败。', 'err', 4000);
@@ -1301,6 +1755,7 @@
     app.room = null;
     app.you = null;
     app.myGame = null;
+    clearSpectatorGame();
     endConnecting();
     setView('home');
     clearUrlRoom();
@@ -1340,6 +1795,7 @@
     setDocumentTitle(message.room);
     if (message.room.phase === 'lobby') {
       app.myGame = null;
+      clearSpectatorGame();
       app.forceRebuild = false;
       setView('lobby');
       hideResult();
@@ -1348,9 +1804,22 @@
     }
     if (message.room.phase === 'playing') {
       const round = message.room.round;
-      if (!app.myGame || app.forceRebuild || app.myGame.roundId !== (round && round.id)) {
-        buildOwnBoard();
-        app.forceRebuild = false;
+      if (message.you.role === 'spectator') {
+        app.myGame = null;
+        const boardCount = Array.isArray(message.you.spectatorBoards) ? message.you.spectatorBoards.length : 0;
+        if (!app.spectatorGame || app.forceRebuild ||
+            app.spectatorGame.roundId !== (round && round.id) ||
+            app.spectatorGame.boards.length !== boardCount) {
+          buildSpectatorBoards();
+          app.forceRebuild = false;
+        } else {
+          updateSpectatorBoards();
+        }
+      } else {
+        if (!app.myGame || app.forceRebuild || app.myGame.roundId !== (round && round.id)) {
+          buildOwnBoard();
+          app.forceRebuild = false;
+        }
       }
       setView('game');
       hideResult();
@@ -1358,7 +1827,18 @@
       return;
     }
     if (message.room.phase === 'finished') {
-      if (!app.myGame && message.you.board) {
+      const round = message.room.round;
+      if (message.you.role === 'spectator') {
+        const boardCount = Array.isArray(message.you.spectatorBoards) ? message.you.spectatorBoards.length : 0;
+        if (!app.spectatorGame || app.forceRebuild ||
+            app.spectatorGame.roundId !== (round && round.id) ||
+            app.spectatorGame.boards.length !== boardCount) {
+          buildSpectatorBoards();
+          app.forceRebuild = false;
+        } else {
+          updateSpectatorBoards();
+        }
+      } else if (!app.myGame && message.you.board) {
         buildOwnBoard();
       }
       setView('game');
@@ -1466,6 +1946,7 @@
     app.room = null;
     app.you = null;
     app.myGame = null;
+    clearSpectatorGame();
     app.forceRebuild = false;
     hideConnectionBanner();
     endConnecting();
@@ -1543,6 +2024,28 @@
       if (!app.room) return;
       copyText(inviteLink(), '邀请链接已复制。');
     });
+    $('hostRolePlayer').addEventListener('click', function () {
+      if (!app.connected) return;
+      sendMessage({ type: 'hostRole', role: 'player' });
+    });
+    $('hostRoleSpectator').addEventListener('click', function () {
+      if (!app.connected) return;
+      sendMessage({ type: 'hostRole', role: 'spectator' });
+    });
+    document.addEventListener('click', function (event) {
+      const target = event.target;
+      const trigger = target && target.closest ? target.closest('.emoji-trigger') : null;
+      if (trigger) {
+        event.preventDefault();
+        toggleStickerPicker();
+        return;
+      }
+      const picker = $('stickerPicker');
+      if (picker && !picker.hidden && target && target.closest && !target.closest('#stickerPicker')) {
+        closeStickerPicker();
+      }
+    });
+    $('stickerPickerClose').addEventListener('click', closeStickerPicker);
     const brand = document.querySelector('.online-topbar .brand');
     if (brand) {
       brand.addEventListener('click', function (event) {
@@ -1565,6 +2068,7 @@
     initTheme();
     loadHomeName();
     bindUi();
+    renderStickerPicker();
     updateHomeControls();
     renderHomeSettings();
     clockTimer = setInterval(updateClock, 250);

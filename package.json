@@ -1,6 +1,6 @@
 {
   "name": "vocab-match-online",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "词汇消消乐联机版：Cloudflare Workers + Durable Objects + WebSocket",

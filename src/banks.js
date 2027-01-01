@@ -5,6 +5,34 @@ export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 10;
 export const SIZES = [5, 8, 12];
 export const LEVELS = ['简单', '中等', '困难', '全部'];
+export const MATCH_COOLDOWN_MS = 800;
+export const MISS_COOLDOWN_MS = 1500;
+export const REACTIONS = [
+  { id: '01', label: '微笑', src: '/online/stickers/01.png' },
+  { id: '02', label: '大笑', src: '/online/stickers/02.png' },
+  { id: '03', label: '流泪', src: '/online/stickers/03.png' },
+  { id: '04', label: '大哭', src: '/online/stickers/04.png' },
+  { id: '05', label: '脸红', src: '/online/stickers/05.png' },
+  { id: '06', label: '眼泪汪汪', src: '/online/stickers/06.png' },
+  { id: '07', label: '飞吻', src: '/online/stickers/07.png' },
+  { id: '08', label: '呆呆', src: '/online/stickers/08.png' },
+  { id: '09', label: '墨镜', src: '/online/stickers/09.png' },
+  { id: '10', label: '惊讶', src: '/online/stickers/10.png' },
+  { id: '11', label: '问号', src: '/online/stickers/11.png' },
+  { id: '12', label: '挥手', src: '/online/stickers/12.png' },
+  { id: '13', label: '点赞', src: '/online/stickers/13.png' },
+  { id: '14', label: '思考', src: '/online/stickers/14.png' },
+  { id: '15', label: '鼓掌', src: '/online/stickers/15.png' },
+  { id: '16', label: '握手', src: '/online/stickers/16.png' },
+  { id: '17', label: '抱抱', src: '/online/stickers/17.png' },
+  { id: '18', label: '双手合十', src: '/online/stickers/18.png' },
+  { id: '19', label: '花', src: '/online/stickers/19.png' },
+  { id: '20', label: '舞动', src: '/online/stickers/20.png' },
+  { id: '21', label: '日', src: '/online/stickers/21.png' },
+  { id: '22', label: '月', src: '/online/stickers/22.png' },
+  { id: '23', label: '礼花', src: '/online/stickers/23.png' },
+  { id: '24', label: '爱心', src: '/online/stickers/24.png' }
+];
 
 const BASE_BANK_ID = 'builtin';
 const HIGH_SCHOOL_BANK_ID = 'builtin-hs';
@@ -136,10 +164,15 @@ const highSchoolBooks = highSchoolScopeGroups.map((group) => ({
 }));
 
 const metadata = {
-  version: 1,
+  version: 2,
   minPlayers: MIN_PLAYERS,
   maxPlayers: MAX_PLAYERS,
   sizes: SIZES.slice(),
+  cooldowns: {
+    match: MATCH_COOLDOWN_MS,
+    miss: MISS_COOLDOWN_MS
+  },
+  reactions: REACTIONS.map((item) => ({ id: item.id, label: item.label, src: item.src })),
   banks: [
     {
       id: BASE_BANK_ID,

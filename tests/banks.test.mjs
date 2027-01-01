@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import {
   getMetadata,
   validateSettings,
@@ -68,5 +71,17 @@ test('基础词库各难度都能抽满 12 对且不重复', () => {
       assert.equal(new Set(board.words.map((w) => w.word)).size, size);
       assert.equal(new Set(board.words.map((w) => w.answer)).size, size);
     }
+  }
+});
+
+test('联机规则：配对冷却和 24 张星布谷地表情包', () => {
+  assert.deepEqual(meta.cooldowns, { match: 800, miss: 1500 });
+  assert.equal(meta.reactions.length, 24);
+  assert.deepEqual(meta.reactions.map((item) => item.id), Array.from({ length: 24 }, (_, i) => String(i + 1).padStart(2, '0')));
+  const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
+  for (const item of meta.reactions) {
+    assert.match(item.label, /\S/);
+    assert.equal(item.src, '/online/stickers/' + item.id + '.png');
+    assert.equal(existsSync(join(publicDir, item.src)), true, item.src + ' 缺失');
   }
 });

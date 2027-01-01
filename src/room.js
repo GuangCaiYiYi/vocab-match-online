@@ -2,13 +2,21 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   validateSettings,
-  pickBoard
+  pickBoard,
+  MATCH_COOLDOWN_MS,
+  MISS_COOLDOWN_MS,
+  REACTIONS
 } from './banks.js';
 
 const STORAGE_KEY = 'room';
 const ROOM_TTL_MS = 30 * 60 * 1000;
 const MAX_MESSAGE_BYTES = 8192;
 const NAME_MAX = 16;
+const FEED_LIMIT = 30;
+const COOLDOWN_GRACE_MS = 300;
+const REACTION_MIN_INTERVAL_MS = 450;
+const ROLE_PLAYER = 'player';
+const ROLE_SPECTATOR = 'spectator';
 
 function sanitizeName(value) {
   return String(value == null ? '' : value)
@@ -82,6 +90,18 @@ function nextNumber(players) {
   return players.length + 1;
 }
 
+function activeMembers(state) {
+  return (state.players || []).filter((p) => !p.leftRoom);
+}
+
+function activePlayers(state) {
+  return activeMembers(state).filter((p) => p.role === ROLE_PLAYER);
+}
+
+function hostSpectatorOf(state) {
+  return activeMembers(state).find((p) => p.role === ROLE_SPECTATOR && p.id === state.hostId) || null;
+}
+
 function now() {
   return Date.now();
 }
@@ -99,8 +119,38 @@ export class Room {
       if (saved && typeof saved === 'object') {
         this.state = saved;
         if (!Array.isArray(this.state.players)) this.state.players = [];
+        if (!Array.isArray(this.state.feed)) this.state.feed = [];
+        if (!Number.isFinite(this.state.feedSeq)) this.state.feedSeq = 0;
+        const knownNumbers = new Set();
+        for (const player of this.state.players) {
+          if (player.role !== ROLE_PLAYER && player.role !== ROLE_SPECTATOR) {
+            player.role = ROLE_PLAYER;
+          }
+          if (!Number.isFinite(player.lastReactionAt)) player.lastReactionAt = 0;
+          if (player.number != null) knownNumbers.add(player.number);
+        }
         for (const player of this.state.players) {
           player.connected = false;
+          /* 只有当前房主可以坐观战席；旧状态或异常状态里的其他观战者转回玩家。 */
+          if (player.role === ROLE_SPECTATOR && player.id !== this.state.hostId) {
+            player.role = ROLE_PLAYER;
+          }
+          if (player.role === ROLE_PLAYER && player.number == null) {
+            let n = 1;
+            while (knownNumbers.has(n)) n++;
+            player.number = n;
+            knownNumbers.add(n);
+          }
+        }
+        if (this.state.round && Array.isArray(this.state.round.participants)) {
+          for (const participant of this.state.round.participants) {
+            if (!Array.isArray(participant.clearedKeys)) {
+              participant.clearedKeys = [];
+              const cleared = Math.max(0, Math.min(toInt(participant.cleared, 0), toInt(participant.total, 0)));
+              for (let k = 0; k < cleared; k++) participant.clearedKeys.push(k);
+            }
+            if (!Number.isFinite(participant.nextActionAt)) participant.nextActionAt = 0;
+          }
         }
       }
     });
@@ -171,11 +221,13 @@ export class Room {
         id: newPlayerId(),
         token: newToken(),
         name,
+        role: ROLE_PLAYER,
         number: 1,
         ready: true,
         connected: true,
         leftRoom: false,
-        joinedAt: now()
+        joinedAt: now(),
+        lastReactionAt: 0
       };
       this.state = {
         version: 1,
@@ -188,7 +240,9 @@ export class Room {
         settings: checked.settings,
         phase: 'lobby',
         players: [host],
-        round: null
+        round: null,
+        feed: [],
+        feedSeq: 0
       };
       this.attachSocket(ws, host);
       await this.persist();
@@ -237,11 +291,11 @@ export class Room {
       this.rejectSocket(ws, 'ROOM_STARTED', '这局已经开始，等房主结束本局后再加入。');
       return;
     }
-    if (this.state.players.length >= this.state.maxPlayers) {
+    if (activePlayers(this.state).length >= this.state.maxPlayers) {
       this.rejectSocket(ws, 'ROOM_FULL', '房间人数已满。');
       return;
     }
-    if (this.state.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
+    if (activeMembers(this.state).some((p) => p.name.toLowerCase() === name.toLowerCase())) {
       this.rejectSocket(ws, 'NAME_TAKEN', '这个昵称已经被占用，请换一个。');
       return;
     }
@@ -249,11 +303,13 @@ export class Room {
       id: newPlayerId(),
       token: newToken(),
       name,
-      number: nextNumber(this.state.players),
+      role: ROLE_PLAYER,
+      number: nextNumber(activePlayers(this.state)),
       ready: false,
       connected: true,
       leftRoom: false,
-      joinedAt: now()
+      joinedAt: now(),
+      lastReactionAt: 0
     };
     this.state.players.push(player);
     this.attachSocket(ws, player);
@@ -344,20 +400,23 @@ export class Room {
       errors: participant.errors,
       combo: participant.combo,
       maxCombo: participant.maxCombo,
-      finishedAt: participant.finishedAt
+      finishedAt: participant.finishedAt,
+      clearedKeys: Array.isArray(participant.clearedKeys) ? participant.clearedKeys.slice() : [],
+      nextActionAt: participant.nextActionAt || 0
     };
   }
 
   buildRoomSnapshot() {
     const state = this.state;
     const round = state.round;
+    const spectator = hostSpectatorOf(state);
     return {
       code: state.code,
       phase: state.phase,
       hostId: state.hostId,
       maxPlayers: state.maxPlayers,
       settings: state.settings,
-      players: state.players
+      players: activePlayers(state)
         .slice()
         .sort((a, b) => a.number - b.number)
         .map((player) => ({
@@ -370,6 +429,15 @@ export class Room {
           isHost: player.id === state.hostId,
           progress: this.progressFor(player.id)
         })),
+      spectator: spectator ? {
+        id: spectator.id,
+        name: spectator.name,
+        role: ROLE_SPECTATOR,
+        connected: !!spectator.connected,
+        isHost: spectator.id === state.hostId,
+        joinedAt: spectator.joinedAt || 0
+      } : null,
+      feed: Array.isArray(state.feed) ? state.feed.slice(-FEED_LIMIT) : [],
       round: round ? {
         id: round.id,
         startedAt: round.startedAt,
@@ -392,12 +460,29 @@ export class Room {
       id: player.id,
       name: player.name,
       number: player.number,
+      role: player.role || ROLE_PLAYER,
       isHost: player.id === this.state.hostId,
       ready: !!player.ready,
       progress: this.progressFor(player.id)
     };
     if (this.state.phase === 'playing' && participant) {
       out.board = participant.words;
+    }
+    if (player.role === ROLE_SPECTATOR && round && ['playing', 'finished'].includes(this.state.phase)) {
+      out.spectatorBoards = round.participants.map((item) => ({
+        id: item.id,
+        name: item.name,
+        number: item.number,
+        words: item.words,
+        total: item.total,
+        cleared: item.cleared,
+        errors: item.errors,
+        combo: item.combo,
+        maxCombo: item.maxCombo,
+        finishedAt: item.finishedAt,
+        clearedKeys: Array.isArray(item.clearedKeys) ? item.clearedKeys.slice() : [],
+        nextActionAt: item.nextActionAt || 0
+      }));
     }
     return out;
   }
@@ -423,6 +508,37 @@ export class Room {
 
   notify(ws, code, message) {
     sendJson(ws, { type: 'error', code, message });
+  }
+
+  pushFeed(event) {
+    if (!this.state) return null;
+    const item = Object.assign({
+      id: ++this.state.feedSeq,
+      at: now()
+    }, event);
+    if (!Array.isArray(this.state.feed)) this.state.feed = [];
+    this.state.feed.push(item);
+    if (this.state.feed.length > FEED_LIMIT) {
+      this.state.feed = this.state.feed.slice(-FEED_LIMIT);
+    }
+    return item;
+  }
+
+  broadcastReaction(player, sticker) {
+    const payload = {
+      type: 'reaction',
+      playerId: player.id,
+      name: player.name,
+      role: player.role || ROLE_PLAYER,
+      number: player.number == null ? null : player.number,
+      sticker,
+      at: now()
+    };
+    for (const [playerId, ws] of this.socketsByPlayer.entries()) {
+      const member = this.playerById(playerId);
+      if (!member) continue;
+      sendJson(ws, payload);
+    }
   }
 
   senderFromSocket(ws) {
@@ -474,6 +590,12 @@ export class Room {
       case 'progress':
         await this.onProgress(ws, player, message);
         break;
+      case 'hostRole':
+        await this.onHostRole(ws, player, message);
+        break;
+      case 'reaction':
+        await this.onReaction(ws, player, message);
+        break;
       case 'leave':
         await this.onLeave(ws, player, true);
         break;
@@ -484,11 +606,65 @@ export class Room {
 
   async onReady(ws, player, message) {
     if (this.state.phase !== 'lobby') return;
+    if (player.role !== ROLE_PLAYER) return;
     if (player.id === this.state.hostId) {
       player.ready = true;
     } else {
       player.ready = !!message.ready;
     }
+    await this.persist();
+    this.broadcastState();
+  }
+
+  async onHostRole(ws, player, message) {
+    if (player.id !== this.state.hostId) {
+      this.notify(ws, 'HOST_ONLY', '只有房主可以切换自己的参赛身份。');
+      return;
+    }
+    if (this.state.phase !== 'lobby') {
+      this.notify(ws, 'NOT_IN_LOBBY', '只能在房间里切换参赛或观战，请等本局结束。');
+      return;
+    }
+    if (message.role !== ROLE_PLAYER && message.role !== ROLE_SPECTATOR) {
+      this.notify(ws, 'BAD_ROLE', '观战身份无效。');
+      return;
+    }
+    if (player.role === message.role) return;
+    if (message.role === ROLE_SPECTATOR) {
+      player.role = ROLE_SPECTATOR;
+      player.number = null;
+      player.ready = false;
+    } else {
+      const players = activePlayers(this.state);
+      if (players.length >= this.state.maxPlayers) {
+        this.notify(ws, 'ROOM_FULL', '玩家名额已满，先让一位玩家离开再切回参赛。');
+        return;
+      }
+      player.role = ROLE_PLAYER;
+      player.number = nextNumber(players);
+      player.ready = true;
+    }
+    await this.persist();
+    this.broadcastState();
+  }
+
+  async onReaction(ws, player, message) {
+    const sticker = typeof message.sticker === 'string' ? message.sticker : '';
+    if (!REACTIONS.some((item) => item.id === sticker)) {
+      this.notify(ws, 'BAD_REACTION', '这个表情不可用。');
+      return;
+    }
+    const ts = now();
+    if (ts - (player.lastReactionAt || 0) < REACTION_MIN_INTERVAL_MS) return;
+    player.lastReactionAt = ts;
+    this.pushFeed({
+      type: 'reaction',
+      playerId: player.id,
+      name: player.name,
+      number: player.number,
+      sticker
+    });
+    this.broadcastReaction(player, sticker);
     await this.persist();
     this.broadcastState();
   }
@@ -523,14 +699,14 @@ export class Room {
 
   async startRound(ws) {
     const state = this.state;
-    const activePlayers = state.players.filter((p) => !p.leftRoom);
-    const connectedPlayers = activePlayers.filter((p) => p.connected);
-    if (activePlayers.length < MIN_PLAYERS || connectedPlayers.length < MIN_PLAYERS) {
+    const players = activePlayers(state);
+    const connectedPlayers = players.filter((p) => p.connected);
+    if (players.length < MIN_PLAYERS || connectedPlayers.length < MIN_PLAYERS) {
       this.notify(ws, 'NOT_ENOUGH_PLAYERS', '至少需要 2 名玩家在线才能开始。');
       return;
     }
     if (state.phase === 'lobby') {
-      const notReady = connectedPlayers.find((p) => p.id !== state.hostId && !p.ready);
+      const notReady = connectedPlayers.find((p) => !p.ready);
       if (notReady) {
         this.notify(ws, 'NOT_READY', '还有玩家没有准备：' + notReady.name);
         return;
@@ -543,7 +719,7 @@ export class Room {
     }
     const startedAt = now();
     const participants = [];
-    for (const player of activePlayers) {
+    for (const player of players) {
       let picked;
       try {
         picked = pickBoard(checked.settings);
@@ -558,14 +734,17 @@ export class Room {
         words: picked.words,
         total: picked.words.length,
         cleared: 0,
+        clearedKeys: [],
         errors: 0,
         combo: 0,
         maxCombo: 0,
-        finishedAt: null
+        finishedAt: null,
+        nextActionAt: 0
       });
     }
     state.settings = checked.settings;
     state.phase = 'playing';
+    state.feed = [];
     state.round = {
       id: 'r_' + randomBytesHex(8),
       startedAt,
@@ -580,7 +759,7 @@ export class Room {
       ranking: []
     };
     for (const player of state.players) {
-      player.ready = player.id === state.hostId;
+      player.ready = player.role === ROLE_PLAYER && player.id === state.hostId;
     }
     await this.persist();
     this.broadcastState();
@@ -590,18 +769,54 @@ export class Room {
     if (this.state.phase !== 'playing' || !this.state.round || this.state.round.finished) return;
     const participant = this.participantById(this.state.round, player.id);
     if (!participant) return;
-    const nextCleared = clamp(toInt(message.cleared, participant.cleared), 0, participant.total);
-    participant.cleared = Math.max(participant.cleared, nextCleared);
-    participant.errors = Math.max(participant.errors, clamp(toInt(message.errors, participant.errors), 0, 1000000));
-    participant.combo = clamp(toInt(message.combo, participant.combo), 0, 1000000);
-    participant.maxCombo = Math.max(participant.maxCombo, clamp(toInt(message.maxCombo, participant.maxCombo), 0, 1000000));
-    if (participant.cleared >= participant.total) {
-      participant.cleared = participant.total;
-      participant.finishedAt = Math.max(0, now() - this.state.round.startedAt);
-      this.finishRound(player.id);
-      await this.persist();
-      this.broadcastState();
+    if (message.event !== 'match' && message.event !== 'miss') {
+      this.notify(ws, 'BAD_PROGRESS', '操作结果无效。');
+      this.sendStateToPlayer(ws, player);
       return;
+    }
+    const ts = now();
+    if (participant.nextActionAt && ts < participant.nextActionAt - COOLDOWN_GRACE_MS) {
+      this.notify(ws, 'COOLDOWN', '操作太快，等冷却结束再试。');
+      this.sendStateToPlayer(ws, player);
+      return;
+    }
+    if (message.event === 'match') {
+      if (!Array.isArray(participant.clearedKeys)) participant.clearedKeys = [];
+      const key = Number(message.matchedKey);
+      if (!Number.isInteger(key) || key < 0 || key >= participant.total || participant.clearedKeys.includes(key)) {
+        this.notify(ws, 'BAD_MATCH', '配对结果无效。');
+        this.sendStateToPlayer(ws, player);
+        return;
+      }
+      participant.clearedKeys.push(key);
+      participant.cleared = participant.clearedKeys.length;
+      participant.combo = Math.max(0, participant.combo) + 1;
+      participant.maxCombo = Math.max(participant.maxCombo, participant.combo);
+      participant.nextActionAt = ts + MATCH_COOLDOWN_MS;
+      const left = Math.max(0, participant.total - participant.cleared);
+      this.pushFeed({
+        type: 'match',
+        playerId: player.id,
+        name: player.name,
+        number: player.number,
+        left,
+        combo: participant.combo
+      });
+      if (participant.cleared >= participant.total) {
+        participant.finishedAt = Math.max(0, ts - this.state.round.startedAt);
+        this.finishRound(player.id);
+      }
+    } else {
+      participant.errors = Math.min(1000000, Math.max(0, participant.errors) + 1);
+      participant.combo = 0;
+      participant.nextActionAt = ts + MISS_COOLDOWN_MS;
+      this.pushFeed({
+        type: 'miss',
+        playerId: player.id,
+        name: player.name,
+        number: player.number,
+        errors: participant.errors
+      });
     }
     await this.persist();
     this.broadcastState();
@@ -640,8 +855,15 @@ export class Room {
     });
     round.ranking = ranking;
     state.phase = 'finished';
+    this.pushFeed({
+      type: 'finish',
+      playerId: winner.id,
+      name: winner.name,
+      number: winner.number,
+      elapsedMs: round.elapsedMs
+    });
     for (const player of state.players) {
-      player.ready = player.id === state.hostId;
+      player.ready = player.role === ROLE_PLAYER && player.id === state.hostId;
     }
     this.ensureHost();
   }
@@ -654,8 +876,9 @@ export class Room {
     if (this.state.phase !== 'finished') return;
     this.state.phase = 'lobby';
     this.state.round = null;
+    this.state.feed = [];
     for (const p of this.state.players) {
-      p.ready = p.id === this.state.hostId;
+      p.ready = p.role === ROLE_PLAYER && p.id === this.state.hostId;
     }
     this.ensureHost();
     await this.persist();
@@ -704,18 +927,20 @@ export class Room {
 
   ensureHost() {
     if (!this.state || this.state.phase === 'playing') return;
-    const players = this.state.players.filter((p) => !p.leftRoom);
-    if (!players.length) return;
-    const current = players.find((p) => p.id === this.state.hostId);
+    const members = activeMembers(this.state);
+    if (!members.length) return;
+    const current = members.find((p) => p.id === this.state.hostId);
     if (current && current.connected) return;
-    const connected = players
+    const connected = activePlayers(this.state)
       .filter((p) => p.connected)
       .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
-    const nextHost = connected[0] || (current ? null : players.slice().sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0))[0]);
-    if (nextHost) {
-      this.state.hostId = nextHost.id;
-      nextHost.ready = true;
+    const nextHost = connected[0];
+    if (!nextHost) return;
+    if (current && current.role === ROLE_SPECTATOR && current.id !== nextHost.id) {
+      this.state.players = this.state.players.filter((p) => p.id !== current.id);
     }
+    this.state.hostId = nextHost.id;
+    nextHost.ready = true;
   }
 
   async persist() {

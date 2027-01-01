@@ -11,6 +11,10 @@ Cloudflare Workers + Durable Objects + WebSocket 实现的联机对战版；同�
 - 2–10 人，每人一台设备、各自一块题板，用房间码加入。
 - 房主选择人数、词库（基础/高中英语）、高中范围、难度和每块题板对数（5/8/12 对）。
 - 玩家准备后由房主开始；服务端生成题板、计时、同步进度并裁定先清空者获胜。
+- 房主可在房间里切换「参赛 / 仅观战」；只有房主可以坐观战席，观战时不占玩家名额，仍需至少 2 名玩家才能开始。
+- 房主观战时能看到所有玩家完整题板（只读）与实时操作动态；普通玩家仍只看到自己的题板和别人的进度。
+- 所有房间成员（含观战房主）都可以发送 24 张星布谷地表情包，表情会在发送者附近出现，并进入操作动态。
+- 配对成功冷却 0.8 秒，配对失误冷却 1.5 秒；客户端在冷却期间禁止点牌，服务端也会拒绝过快上报并回传最新状态。
 - 自动断线重连（刷新页面即可恢复）；房主离开后自动转交房主。
 - 支持再来一局、返回房间。
 - 第一版只使用内置基础词库和高中英语词库，不支持共享本机自定义词库。
@@ -24,8 +28,9 @@ Cloudflare Workers + Durable Objects + WebSocket 实现的联机对战版；同�
 | `src/banks.js` | 内置词库元数据与抽题算法（和单机版抽题规则一致） |
 | `data/` | 基础词库与高中英语词库 JSON |
 | `public/online/` | 联机版页面、样式和前端逻辑 |
+| `public/online/stickers/` | 24 张星布谷地表情包 PNG |
 | `public/index.html` | 单机版构建产物副本（由 `vocab-match-game` 仓库构建） |
-| `tests/banks.test.mjs` | 词库元数据、范围、抽题唯一性与边界测试 |
+| `tests/banks.test.mjs` | 词库元数据、抽题唯一性、冷却规则与表情包文件测试 |
 | `wrangler.toml` | Workers / Durable Object / Assets 配置 |
 
 ## 本地开发
@@ -67,14 +72,16 @@ DNS 迁移时曾经删除 GitHub Pages 指向的旧 `word` CNAME；Cloudflare �
 - 加入：`mode=join&code=房间码&name=昵称`
 - 恢复：`mode=resume&code=房间码&playerId=...&token=...`
 
-服务端 → 客户端：`session`（含玩家令牌）、`state`（房间快照；开局后只带自己的题板）、`error`。
+服务端 → 客户端：`session`（含玩家令牌）、`state`（房间快照与最近 30 条操作动态；普通玩家只带自己的题板，房主观战者带 `spectatorBoards`）、`reaction`（表情即时广播）、`error`。
 
-客户端 → 服务端：`ready`、`settings`（仅房主，仅房间阶段）、`start`（仅房主）、`toLobby`（仅房主，仅结算后）、`progress`、`leave`。
+客户端 → 服务端：`ready`、`settings`（仅房主，仅房间阶段）、`hostRole`（仅房主，仅房间阶段，`player` 或 `spectator`）、`start`（仅房主）、`toLobby`（仅房主，仅结算后）、`progress`（`event: match` 带 `matchedKey`，或 `event: miss`）、`reaction`（`sticker` 为 `01`–`24`）、`leave`。
+
+房主观战不会占用 `maxPlayers` 的玩家名额；房主观战者离开、房间结束后断线或显式退出时，房主会转交给在线玩家，原观战席随之消失。表情即时广播每名成员最多每 450 毫秒一次。
 
 恢复令牌只保存在浏览器和 Durable Object 中，不会广播给其他玩家；房间 30 分钟无活动会被清理。此版本没有账号系统，适合朋友间使用。
 
 ## 说明
 
 - 房间和状态按房间码分配 Durable Object；状态持久化在 Durable Object storage，客户端刷新后按令牌恢复。
-- 服务端是回合和进度的最终裁决者；客户端只负责本机卡片操作并上报进度。
+- 服务端是回合、进度、冷却和结算的最终裁决者；客户端负责本机卡片操作、冷却倒计时和表情展示。
 - 根路径单机版产物可在单机版仓库的源码目录重新构建后，复制到本项目的 `public/index.html`。
