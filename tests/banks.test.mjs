@@ -75,7 +75,7 @@ test('基础词库各难度都能抽满 12 对且不重复', () => {
 });
 
 test('联机规则：配对冷却和 24 张星布谷地表情包', () => {
-  assert.deepEqual(meta.cooldowns, { match: 800, miss: 1500 });
+  assert.deepEqual(meta.cooldowns, { match: 0, miss: 1500 });
   assert.equal(meta.reactions.length, 24);
   assert.deepEqual(meta.reactions.map((item) => item.id), Array.from({ length: 24 }, (_, i) => String(i + 1).padStart(2, '0')));
   const publicDir = fileURLToPath(new URL('../public/', import.meta.url));

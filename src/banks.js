@@ -5,7 +5,7 @@ export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 10;
 export const SIZES = [5, 8, 12];
 export const LEVELS = ['简单', '中等', '困难', '全部'];
-export const MATCH_COOLDOWN_MS = 800;
+export const MATCH_COOLDOWN_MS = 0;
 export const MISS_COOLDOWN_MS = 1500;
 export const REACTIONS = [
   { id: '01', label: '微笑', src: '/online/stickers/01.png' },
@@ -164,7 +164,7 @@ const highSchoolBooks = highSchoolScopeGroups.map((group) => ({
 }));
 
 const metadata = {
-  version: 2,
+  version: 3,
   minPlayers: MIN_PLAYERS,
   maxPlayers: MAX_PLAYERS,
   sizes: SIZES.slice(),

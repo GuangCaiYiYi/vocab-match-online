@@ -99,7 +99,6 @@
         <div class="online-head-actions">
           <button class="btn-small" id="btnCopyCode" type="button">复制房间码</button>
           <button class="btn-small ghost" id="btnCopyLink" type="button">复制邀请链接</button>
-          <button class="btn-small ghost emoji-trigger" type="button" aria-haspopup="dialog" aria-controls="stickerPicker" aria-expanded="false">表情</button>
         </div>
       </div>
 
@@ -117,6 +116,11 @@
               <button class="opt-chip" id="hostRoleSpectator" type="button">仅观战</button>
             </div>
             <p class="hint-line">仅观战时坐在观战席，不占用玩家名额；房主仍可设置和开始游戏。</p>
+          </div>
+          <div class="room-capacity-box" id="roomCapacityBox" hidden>
+            <label class="room-capacity-label" for="lobbyMaxPlayers">房间人数</label>
+            <select id="lobbyMaxPlayers" aria-label="房间人数"></select>
+            <span class="room-capacity-note">不能少于当前玩家数；房主观战不占名额。</span>
           </div>
           <div class="watch-seat" id="watchSeat"></div>
           <p class="hint-line" id="lobbyHint"></p>
@@ -151,7 +155,6 @@
         </div>
         <div class="hud-actions">
           <span class="hud-watch-badge" id="gameWatchBadge" hidden></span>
-          <button class="hud-btn emoji-trigger" type="button" aria-haspopup="dialog" aria-controls="stickerPicker" aria-expanded="false">表情</button>
           <button class="hud-btn" id="btnQuitGame" type="button">退出房间</button>
         </div>
       </div>
@@ -181,10 +184,22 @@
 
   <div class="result" id="resultView" role="dialog" aria-modal="true" aria-labelledby="resTitle">
     <div class="panel">
-      <p class="eyebrow">ROUND COMPLETE</p>
+      <p class="eyebrow" id="resEyebrow">ROUND COMPLETE</p>
       <h2 id="resTitle">本局结束</h2>
       <div class="res-body" id="resBody"></div>
       <div class="panel-actions" id="resActions"></div>
+    </div>
+  </div>
+
+  <div class="result confirm-layer" id="kickConfirm" role="dialog" aria-modal="true" aria-labelledby="kickConfirmTitle">
+    <div class="panel">
+      <p class="eyebrow">ROOM ADMIN</p>
+      <h2 id="kickConfirmTitle">踢出玩家？</h2>
+      <p class="confirm-text" id="kickConfirmText"></p>
+      <div class="panel-actions">
+        <button class="btn-small" id="kickCancel" type="button">取消</button>
+        <button class="btn-small danger" id="kickConfirmBtn" type="button">踢出</button>
+      </div>
     </div>
   </div>
 
@@ -203,6 +218,10 @@
     <div class="sticker-grid" id="stickerGrid"></div>
   </div>
   <div class="reaction-layer" id="reactionLayer" aria-hidden="true"></div>
+  <button class="emoji-fab emoji-trigger" id="btnEmojiFab" type="button" aria-label="发表情" aria-haspopup="dialog" aria-controls="stickerPicker" aria-expanded="false" hidden>
+    <img src="/online/stickers/01.png" alt="">
+    <span class="emoji-fab-label">表情</span>
+  </button>
 
   <noscript>需要启用 JavaScript 才能运行联机版。</noscript>
   <script src="/online/online.js"></script>

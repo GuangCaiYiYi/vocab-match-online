@@ -4,6 +4,7 @@
   const ACCENT_KEY = 'vocab-online.accent.v1';
   const NAME_KEY = 'vocab-online.name.v1';
   const SESSION_KEY = 'vocab-online.session.v1';
+  const CLIENT_KEY = 'vocab-online.client.v1';
   const ACCENT_DEFAULT = '#111111';
   const ACCENT_PRESETS = [
     { name: '墨黑', value: '#111111' },
@@ -14,7 +15,7 @@
   ];
   const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const MIN_SIZE = 5;
-  const FALLBACK_COOLDOWNS = { match: 800, miss: 1500 };
+  const FALLBACK_COOLDOWNS = { match: 0, miss: 1500 };
   const FALLBACK_STICKER_LABELS = [
     '微笑', '大笑', '流泪', '大哭', '脸红', '眼泪汪汪', '飞吻', '呆呆',
     '墨镜', '惊讶', '问号', '挥手', '点赞', '思考', '鼓掌', '握手',
@@ -22,7 +23,7 @@
   ];
 
   const app = {
-    version: '1.1.0',
+    version: '1.2.0',
     meta: null,
     bootHandled: false,
     homeDraft: null,
@@ -50,6 +51,7 @@
   let clockTimer = null;
   let leaving = false;
   let metaPromise = null;
+  let pendingKick = null;
 
   const $ = function (id) { return document.getElementById(id); };
 
@@ -118,6 +120,22 @@
   function safeStoreRemove(key) {
     try { window.localStorage.removeItem(key); } catch (err) { /* ignore */ }
   }
+  function getClientId() {
+    let id = safeStoreGet(CLIENT_KEY);
+    if (id && /^[A-Za-z0-9_-]{8,64}$/.test(id)) return id;
+    const bytes = new Uint8Array(12);
+    let filled = false;
+    try {
+      window.crypto.getRandomValues(bytes);
+      filled = true;
+    } catch (err) { /* fallback below */ }
+    if (!filled) {
+      for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    id = 'c_' + Array.from(bytes, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    safeStoreSet(CLIENT_KEY, id);
+    return id;
+  }
   function showToast(text, kind, ms) {
     const el = $('toast');
     if (!el) return;
@@ -127,6 +145,60 @@
     toastTimer = setTimeout(function () {
       el.className = 'toast';
     }, ms || (kind === 'err' ? 4500 : 3000));
+  }
+  function kickButtonFor(member) {
+    if (!app.room || !app.you || app.you.id !== app.room.hostId) return null;
+    if (!member || member.id === app.you.id) return null;
+    const btn = createEl('button', 'kick-btn', '踢出');
+    btn.type = 'button';
+    btn.title = '踢出 ' + (member.name || '玩家');
+    btn.setAttribute('aria-label', '踢出 ' + (member.name || '玩家'));
+    btn.addEventListener('click', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      openKickConfirm(member.id);
+    });
+    return btn;
+  }
+  function openKickConfirm(memberId) {
+    if (!app.room || !app.you || app.you.id !== app.room.hostId) return;
+    const member = roomMembers(app.room).find(function (item) { return item.id === memberId; });
+    if (!member || member.id === app.you.id) return;
+    pendingKick = { id: member.id, name: member.name };
+    const title = $('kickConfirmTitle');
+    const text = $('kickConfirmText');
+    if (title) title.textContent = '踢出「' + (member.name || '玩家') + '」？';
+    if (text) {
+      let body = '对方会被立即移出房间，且无法再重新加入这个房间。';
+      if (app.room.phase === 'playing') {
+        body = '如果剩余玩家不足 2 人，本局会立即结束并回到房间。' + body;
+      } else if (app.room.phase === 'finished') {
+        body = '当前这一局的结果会保留。' + body;
+      }
+      text.textContent = body;
+    }
+    closeStickerPicker();
+    const btn = $('kickConfirmBtn');
+    if (btn) btn.disabled = !app.connected;
+    const overlay = $('kickConfirm');
+    if (overlay) overlay.classList.add('show');
+  }
+  function closeKickConfirm() {
+    pendingKick = null;
+    const overlay = $('kickConfirm');
+    if (overlay) overlay.classList.remove('show');
+  }
+  function confirmKick() {
+    if (!pendingKick) {
+      closeKickConfirm();
+      return;
+    }
+    const targetId = pendingKick.id;
+    if (!sendMessage({ type: 'kick', playerId: targetId })) {
+      showToast('连接已断开，正在重连…', 'warn');
+      return;
+    }
+    closeKickConfirm();
   }
   function setThemeMenu(open) {
     const menu = $('themeMenu');
@@ -234,6 +306,7 @@
       if (event.key !== 'Escape') return;
       if (!$('themeMenu').hidden) setThemeMenu(false);
       closeStickerPicker();
+      closeKickConfirm();
     });
   }
 
@@ -687,6 +760,10 @@
   function hideResult() {
     const el = $('resultView');
     if (el) el.classList.remove('show');
+    const body = $('resBody');
+    if (body) clearNode(body);
+    const actions = $('resActions');
+    if (actions) clearNode(actions);
   }
   function setView(view) {
     const home = $('homeView');
@@ -697,13 +774,47 @@
     if (lobby) lobby.hidden = view !== 'lobby';
     if (game) game.hidden = view !== 'game';
     document.body.classList.toggle('in-game', view === 'game');
+    const fab = $('btnEmojiFab');
+    if (fab) fab.hidden = !app.room || view === 'home';
     app.view = view;
     if (view !== 'game') setThemeMenu(false);
     if (view !== 'game') hideResult();
-    if (changed) closeStickerPicker();
+    if (changed) {
+      closeStickerPicker();
+      closeKickConfirm();
+    }
   }
   function setDocumentTitle(room) {
     document.title = room ? '房间 ' + room.code + ' · 词汇消消乐联机' : '词汇消消乐 · 联机';
+  }
+  function roomMembers(room) {
+    const list = (room.players || [])
+      .filter(function (p) { return !p.leftRoom; })
+      .slice()
+      .sort(function (a, b) { return a.number - b.number; })
+      .map(function (p) {
+        return {
+          id: p.id,
+          name: p.name,
+          role: 'player',
+          number: p.number,
+          connected: !!p.connected,
+          rematch: !!p.rematch,
+          isHost: !!p.isHost
+        };
+      });
+    if (room.spectator) {
+      list.push({
+        id: room.spectator.id,
+        name: room.spectator.name,
+        role: 'spectator',
+        number: null,
+        connected: !!room.spectator.connected,
+        rematch: !!room.spectator.rematch,
+        isHost: !!room.spectator.isHost
+      });
+    }
+    return list;
   }
   function renderLobby() {
     const room = app.room;
@@ -754,6 +865,8 @@
         badge.textContent = '未准备';
       }
       row.appendChild(badge);
+      const kick = kickButtonFor(player);
+      if (kick) row.appendChild(kick);
       list.appendChild(row);
     });
 
@@ -771,6 +884,26 @@
         btnSpectator.classList.toggle('on', hostIsSpectator);
         btnSpectator.setAttribute('aria-pressed', hostIsSpectator ? 'true' : 'false');
         btnSpectator.disabled = !app.connected;
+      }
+    }
+
+    const capBox = $('roomCapacityBox');
+    if (capBox) {
+      capBox.hidden = !isHost;
+      if (isHost) {
+        const capSelect = $('lobbyMaxPlayers');
+        if (capSelect) {
+          clearNode(capSelect);
+          const minPlayers = (app.meta && app.meta.minPlayers) || 2;
+          const maxPlayers = (app.meta && app.meta.maxPlayers) || 10;
+          for (let n = minPlayers; n <= maxPlayers; n++) {
+            const option = createSelectOption(String(n), n + ' 人');
+            option.disabled = n < active.length;
+            capSelect.appendChild(option);
+          }
+          capSelect.value = String(room.maxPlayers);
+          capSelect.disabled = !app.connected;
+        }
       }
     }
 
@@ -1063,9 +1196,7 @@
       game.combo++;
       game.maxCombo = Math.max(game.maxCombo, game.combo);
       if (game.cleared >= game.total) game.done = true;
-      game.lockedUntil = Date.now() + cooldownMs('match');
       updateOwnStats();
-      updateCooldownState(game);
       sendAction('match', key);
       return;
     }
@@ -1073,13 +1204,14 @@
     game.errors++;
     selected.el.classList.add('wrong');
     cardEl.classList.add('wrong');
-    game.lockedUntil = Date.now() + cooldownMs('miss');
+    const wrongLockMs = cooldownMs('miss');
+    game.lockedUntil = Date.now() + wrongLockMs;
     updateOwnStats();
     updateCooldownState(game);
     setTimeout(function () {
       selected.el.classList.remove('wrong');
       cardEl.classList.remove('wrong');
-    }, 320);
+    }, Math.max(320, wrongLockMs));
     sendAction('miss');
   }
   function updateClock() {
@@ -1169,6 +1301,8 @@
         (player.connected ? '' : ' · 离线') +
         (player.id === app.you.id ? ' · 你' : '');
       row.appendChild(createEl('div', 'opponent-meta', metaText));
+      const kick = kickButtonFor(player);
+      if (kick) row.appendChild(kick);
       list.appendChild(row);
     });
   }
@@ -1283,6 +1417,8 @@
       head.appendChild(avatar);
       head.appendChild(info);
       head.appendChild(statEl);
+      const kick = kickButtonFor(part);
+      if (kick) head.appendChild(kick);
       boardEl.appendChild(head);
 
       const cardsEl = createEl('div', 'cards');
@@ -1370,8 +1506,15 @@
     const round = currentRound();
     if (!room || !round || room.phase !== 'finished') return;
     const you = app.you;
+    const members = roomMembers(room);
+    const confirmedCount = members.filter(function (m) { return m.rematch; }).length;
+    const allConfirmed = members.length > 0 && confirmedCount === members.length;
     const youWon = round.winnerId === you.id;
     $('resTitle').textContent = youWon ? '你赢了' : (round.winnerName || '本局结束') + ' 获胜';
+    const eyebrow = $('resEyebrow');
+    if (eyebrow) {
+      eyebrow.textContent = confirmedCount > 0 && !allConfirmed ? 'WAITING FOR REMATCH' : 'ROUND COMPLETE';
+    }
     const body = $('resBody');
     clearNode(body);
     const summary = createEl('div', 'res-summary');
@@ -1394,24 +1537,69 @@
       const name = createEl('span', 'rank-name');
       name.appendChild(createEl('span', '', rank.name));
       if (rank.id === you.id) name.appendChild(createEl('span', 'badge', '你'));
+      if (!members.some(function (m) { return m.id === rank.id; })) {
+        name.appendChild(createEl('span', 'badge', '已离开'));
+      }
       row.appendChild(name);
       row.appendChild(createEl('span', 'rank-info', resultInfo(rank)));
       rankList.appendChild(row);
     });
     body.appendChild(rankList);
 
+    const rematchBox = createEl('div', 'rematch-box');
+    const rematchHead = createEl('div', 'rematch-head');
+    rematchHead.appendChild(createEl('span', 'rematch-title', '再来一局确认'));
+    rematchHead.appendChild(createEl('span', 'rematch-count', confirmedCount + ' / ' + members.length));
+    rematchBox.appendChild(rematchHead);
+    const rematchList = createEl('div', 'rematch-list');
+    members.forEach(function (member) {
+      const chip = createEl('div', 'rematch-member' + (member.rematch ? ' is-ready' : '') +
+        (member.connected ? '' : ' is-offline'));
+      chip.dataset.memberId = member.id;
+      chip.appendChild(createEl('span', 'rematch-avatar',
+        member.role === 'spectator' ? '观' : String(member.number == null ? '?' : member.number)));
+      const name = createEl('span', 'rematch-name', member.name);
+      name.title = member.name;
+      chip.appendChild(name);
+      if (member.id === room.hostId) chip.appendChild(createEl('span', 'badge', '房主'));
+      if (member.role === 'spectator') chip.appendChild(createEl('span', 'badge', '观战'));
+      if (member.id === you.id) chip.appendChild(createEl('span', 'badge', '你'));
+      let stateText = member.rematch ? '已确认' : (member.connected ? '等待' : '离线');
+      if (member.rematch && !member.connected) stateText = '已确认 · 离线';
+      chip.appendChild(createEl('span', 'rematch-state', stateText));
+      const kick = kickButtonFor(member);
+      if (kick) chip.appendChild(kick);
+      rematchList.appendChild(chip);
+    });
+    rematchBox.appendChild(rematchList);
+    let waitText;
+    if (allConfirmed) {
+      waitText = '全员已确认，正在开始下一局…';
+    } else if (you.rematch) {
+      waitText = '已确认，等待其他成员；全员确认后自动开始下一局。';
+    } else if (confirmedCount > 0) {
+      waitText = '已有 ' + confirmedCount + ' 人确认，还需要 ' +
+        (members.length - confirmedCount) + ' 人确认。房主可返回房间重新准备。';
+    } else {
+      waitText = '全员（含房主）确认后自动开始下一局；房主可返回房间重新准备。';
+    }
+    rematchBox.appendChild(createEl('p', 'rematch-note', waitText));
+    body.appendChild(rematchBox);
+
     const actions = $('resActions');
     clearNode(actions);
     const isHost = app.you.id === room.hostId;
+    const rematch = createEl('button', 'btn-big compact' + (you.rematch ? ' is-secondary' : ''),
+      you.rematch ? '取消确认' : '再来一局');
+    rematch.id = 'btnResRematch';
+    rematch.type = 'button';
+    rematch.disabled = !app.connected || allConfirmed;
+    rematch.addEventListener('click', function () {
+      if (!app.you) return;
+      sendMessage({ type: 'rematch', confirm: !app.you.rematch });
+    });
+    actions.appendChild(rematch);
     if (isHost) {
-      const rematch = createEl('button', 'btn-big compact', '再来一局');
-      rematch.id = 'btnResRematch';
-      rematch.type = 'button';
-      rematch.disabled = !app.connected;
-      rematch.addEventListener('click', function () {
-        sendMessage({ type: 'start' });
-      });
-      actions.appendChild(rematch);
       const back = createEl('button', 'btn-small ghost', '返回房间');
       back.id = 'btnResLobby';
       back.type = 'button';
@@ -1420,15 +1608,7 @@
         sendMessage({ type: 'toLobby' });
       });
       actions.appendChild(back);
-    } else {
-      actions.appendChild(createEl('p', 'res-wait', '等待房主开始下一局…'));
     }
-    const react = createEl('button', 'btn-small ghost emoji-trigger', '表情');
-    react.type = 'button';
-    react.setAttribute('aria-haspopup', 'dialog');
-    react.setAttribute('aria-controls', 'stickerPicker');
-    react.setAttribute('aria-expanded', 'false');
-    actions.appendChild(react);
     const leave = createEl('button', 'btn-small danger', '退出房间');
     leave.type = 'button';
     leave.addEventListener('click', function () {
@@ -1563,6 +1743,7 @@
     const qs = new URLSearchParams();
     qs.set('mode', mode);
     qs.set('code', params.code);
+    qs.set('clientId', getClientId());
     if (mode === 'create') {
       qs.set('name', params.name);
       qs.set('maxPlayers', String(params.maxPlayers));
@@ -1721,6 +1902,11 @@
       }
       return;
     }
+    if (event && event.code === 4006) {
+      clearSession();
+      onTerminalError('你已被房主移出房间。');
+      return;
+    }
     if (event && (event.code === 4001 || event.code === 4004)) {
       const msg = event.code === 4001 ? '这个座位已经在另一个窗口打开。' : '房间已关闭。';
       if (event.code === 4001) {
@@ -1780,6 +1966,7 @@
   }
   function onState(ws, message) {
     if (!message.room || !message.you) return;
+    const prevPhase = app.room ? app.room.phase : null;
     app.connected = true;
     app.reconnectAttempts = 0;
     app.recovering = false;
@@ -1793,6 +1980,12 @@
     app.bootHandled = true;
     setUrlRoom(message.room.code);
     setDocumentTitle(message.room);
+    if (pendingKick && !roomMembers(message.room).some(function (m) { return m.id === pendingKick.id; })) {
+      closeKickConfirm();
+    }
+    if (prevPhase === 'finished' && message.room.phase !== 'finished') {
+      closeKickConfirm();
+    }
     if (message.room.phase === 'lobby') {
       app.myGame = null;
       clearSpectatorGame();
@@ -2031,6 +2224,17 @@
     $('hostRoleSpectator').addEventListener('click', function () {
       if (!app.connected) return;
       sendMessage({ type: 'hostRole', role: 'spectator' });
+    });
+    $('lobbyMaxPlayers').addEventListener('change', function () {
+      if (!app.connected || !app.room) return;
+      const value = Number($('lobbyMaxPlayers').value);
+      if (!Number.isInteger(value) || value === app.room.maxPlayers) return;
+      sendMessage({ type: 'maxPlayers', maxPlayers: value });
+    });
+    $('kickCancel').addEventListener('click', closeKickConfirm);
+    $('kickConfirmBtn').addEventListener('click', confirmKick);
+    $('kickConfirm').addEventListener('click', function (event) {
+      if (event.target === this) closeKickConfirm();
     });
     document.addEventListener('click', function (event) {
       const target = event.target;

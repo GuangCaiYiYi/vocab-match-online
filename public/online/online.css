@@ -624,6 +624,153 @@ body.online-body.in-game .topbar { display: none; }
 .activity-item.miss .act-name { color: var(--danger); }
 .activity-item.finish { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 
+.room-capacity-box {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.room-capacity-label {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+}
+.room-capacity-box select {
+  width: auto;
+  min-width: 96px;
+}
+.room-capacity-note {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.kick-btn {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--danger);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  transition: border-color .12s ease, background-color .12s ease;
+}
+.kick-btn:hover { border-color: var(--danger); background: var(--danger-bg); }
+.opponent-row .kick-btn { margin-top: 5px; }
+.spectator-boards .kick-btn {
+  padding: 1px 4px;
+  font-size: 8px;
+  line-height: 1.3;
+}
+.boards[data-count="10"] .kick-btn {
+  padding: 1px 3px;
+  font-size: 0;
+}
+.boards[data-count="10"] .kick-btn::after {
+  content: '×';
+  font-size: 10px;
+  line-height: 1;
+}
+
+/* ---------------- Rematch confirmation & kick confirm ---------------- */
+.rematch-box {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+}
+.rematch-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.rematch-title {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+}
+.rematch-count {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.rematch-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rematch-member {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.rematch-member.is-ready {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.rematch-member.is-offline { opacity: .62; }
+.rematch-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+}
+.rematch-name {
+  max-width: 72px;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rematch-state {
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.rematch-member.is-ready .rematch-state {
+  color: var(--text);
+  font-weight: 600;
+}
+.rematch-note {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.confirm-layer { z-index: 170; }
+.confirm-layer .panel { max-width: 440px; }
+.confirm-text {
+  margin: 14px 0 22px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
 /* ---------------- Spectator full-board view ---------------- */
 .spectator-layout {
   flex: 1;
@@ -679,10 +826,37 @@ body.online-body.in-game .topbar { display: none; }
 .online-board.is-cooling .card { cursor: progress; }
 
 /* ---------------- Sticker picker & reactions ---------------- */
+.emoji-fab {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 135;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 12px 30px rgba(17, 17, 17, .16);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: border-color .14s ease, transform .14s ease;
+}
+.emoji-fab img {
+  display: block;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+.emoji-fab-label { white-space: nowrap; }
 .sticker-picker {
   position: fixed;
   right: max(12px, env(safe-area-inset-right, 0px));
-  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
   z-index: 140;
   width: min(360px, calc(100vw - 24px));
   max-height: min(72vh, 560px);
@@ -835,6 +1009,7 @@ body.online-body.in-game .topbar { display: none; }
     background: var(--surface);
     transform: translateY(-1px);
   }
+  .emoji-fab:hover { border-color: var(--text); transform: translateY(-1px); }
 }
 
 /* ---------------- Responsive ---------------- */
@@ -942,10 +1117,18 @@ body.online-body.in-game .topbar { display: none; }
   .sticker-picker {
     left: 12px;
     right: 12px;
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
     width: auto;
     max-height: min(66vh, 500px);
   }
+  .emoji-fab {
+    right: max(10px, env(safe-area-inset-right, 0px));
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    padding: 5px;
+    border-radius: 50%;
+  }
+  .emoji-fab img { width: 38px; height: 38px; }
+  .emoji-fab-label { display: none; }
   .reaction-bubble img { width: 48px; height: 48px; }
 }
 

@@ -17,6 +17,7 @@ const COOLDOWN_GRACE_MS = 300;
 const REACTION_MIN_INTERVAL_MS = 450;
 const ROLE_PLAYER = 'player';
 const ROLE_SPECTATOR = 'spectator';
+const KICK_CLOSE_CODE = 4006;
 
 function sanitizeName(value) {
   return String(value == null ? '' : value)
@@ -24,6 +25,11 @@ function sanitizeName(value) {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, NAME_MAX);
+}
+
+function sanitizeClientId(value) {
+  const id = String(value == null ? '' : value).trim();
+  return /^[A-Za-z0-9_-]{8,64}$/.test(id) ? id : '';
 }
 
 function randomBytesHex(byteCount) {
@@ -121,12 +127,16 @@ export class Room {
         if (!Array.isArray(this.state.players)) this.state.players = [];
         if (!Array.isArray(this.state.feed)) this.state.feed = [];
         if (!Number.isFinite(this.state.feedSeq)) this.state.feedSeq = 0;
+        if (!Array.isArray(this.state.kickedClients)) this.state.kickedClients = [];
+        if (!Array.isArray(this.state.kickedNames)) this.state.kickedNames = [];
         const knownNumbers = new Set();
         for (const player of this.state.players) {
           if (player.role !== ROLE_PLAYER && player.role !== ROLE_SPECTATOR) {
             player.role = ROLE_PLAYER;
           }
           if (!Number.isFinite(player.lastReactionAt)) player.lastReactionAt = 0;
+          if (typeof player.clientId !== 'string') player.clientId = '';
+          if (typeof player.rematch !== 'boolean') player.rematch = false;
           if (player.number != null) knownNumbers.add(player.number);
         }
         for (const player of this.state.players) {
@@ -191,6 +201,7 @@ export class Room {
       return;
     }
     const name = sanitizeName(url.searchParams.get('name'));
+    const clientId = sanitizeClientId(url.searchParams.get('clientId'));
 
     if (mode === 'create') {
       if (this.state && (this.state.players || []).length > 0) {
@@ -227,7 +238,9 @@ export class Room {
         connected: true,
         leftRoom: false,
         joinedAt: now(),
-        lastReactionAt: 0
+        lastReactionAt: 0,
+        clientId,
+        rematch: false
       };
       this.state = {
         version: 1,
@@ -242,7 +255,9 @@ export class Room {
         players: [host],
         round: null,
         feed: [],
-        feedSeq: 0
+        feedSeq: 0,
+        kickedClients: [],
+        kickedNames: []
       };
       this.attachSocket(ws, host);
       await this.persist();
@@ -252,6 +267,10 @@ export class Room {
     }
 
     if (mode === 'resume') {
+      if (this.state && clientId && this.state.kickedClients.includes(clientId)) {
+        this.rejectSocket(ws, 'KICKED', '你已经被房主移出这个房间。');
+        return;
+      }
       const playerId = String(url.searchParams.get('playerId') || '');
       const token = String(url.searchParams.get('token') || '');
       const player = this.state && (this.state.players || []).find((p) => p.id === playerId && p.token === token && !p.leftRoom);
@@ -287,6 +306,11 @@ export class Room {
       this.rejectSocket(ws, 'BAD_NAME', '请先填写昵称。');
       return;
     }
+    if ((clientId && this.state.kickedClients.includes(clientId)) ||
+        this.state.kickedNames.includes(name.toLowerCase())) {
+      this.rejectSocket(ws, 'KICKED', '你已经被房主移出这个房间。');
+      return;
+    }
     if (this.state.phase !== 'lobby') {
       this.rejectSocket(ws, 'ROOM_STARTED', '这局已经开始，等房主结束本局后再加入。');
       return;
@@ -309,7 +333,9 @@ export class Room {
       connected: true,
       leftRoom: false,
       joinedAt: now(),
-      lastReactionAt: 0
+      lastReactionAt: 0,
+      clientId,
+      rematch: false
     };
     this.state.players.push(player);
     this.attachSocket(ws, player);
@@ -335,7 +361,8 @@ export class Room {
       ROOM_NOT_FOUND: 7,
       ROOM_STARTED: 8,
       ROOM_FULL: 9,
-      NAME_TAKEN: 10
+      NAME_TAKEN: 10,
+      KICKED: 11
     };
     return map[code] || 99;
   }
@@ -367,6 +394,15 @@ export class Room {
     try { ws.removeEventListener('close', listeners.closeListener); } catch (err) { /* ignore */ }
     try { ws.removeEventListener('error', listeners.errorListener); } catch (err) { /* ignore */ }
     delete ws._vocabListeners;
+  }
+
+  disconnectMember(memberId, code, reason) {
+    const ws = this.socketsByPlayer.get(memberId);
+    if (!ws) return;
+    this.playersBySocket.delete(ws);
+    this.socketsByPlayer.delete(memberId);
+    this.removeSocketListeners(ws);
+    closeSocket(ws, code, reason);
   }
 
   sendSession(ws, player) {
@@ -427,6 +463,7 @@ export class Room {
           connected: !!player.connected,
           leftRoom: !!player.leftRoom,
           isHost: player.id === state.hostId,
+          rematch: !!player.rematch,
           progress: this.progressFor(player.id)
         })),
       spectator: spectator ? {
@@ -435,6 +472,7 @@ export class Room {
         role: ROLE_SPECTATOR,
         connected: !!spectator.connected,
         isHost: spectator.id === state.hostId,
+        rematch: !!spectator.rematch,
         joinedAt: spectator.joinedAt || 0
       } : null,
       feed: Array.isArray(state.feed) ? state.feed.slice(-FEED_LIMIT) : [],
@@ -463,6 +501,7 @@ export class Room {
       role: player.role || ROLE_PLAYER,
       isHost: player.id === this.state.hostId,
       ready: !!player.ready,
+      rematch: !!player.rematch,
       progress: this.progressFor(player.id)
     };
     if (this.state.phase === 'playing' && participant) {
@@ -581,8 +620,17 @@ export class Room {
       case 'settings':
         await this.onSettings(ws, player, message);
         break;
+      case 'maxPlayers':
+        await this.onMaxPlayers(ws, player, message);
+        break;
       case 'start':
         await this.onStart(ws, player);
+        break;
+      case 'rematch':
+        await this.onRematch(ws, player, message);
+        break;
+      case 'kick':
+        await this.onKick(ws, player, message);
         break;
       case 'toLobby':
         await this.onToLobby(ws, player);
@@ -688,13 +736,104 @@ export class Room {
     this.broadcastState();
   }
 
+  async onMaxPlayers(ws, player, message) {
+    if (player.id !== this.state.hostId) {
+      this.notify(ws, 'HOST_ONLY', '只有房主可以修改玩家名额。');
+      return;
+    }
+    if (this.state.phase !== 'lobby') {
+      this.notify(ws, 'NOT_IN_LOBBY', '只能在大厅修改玩家名额。');
+      return;
+    }
+    const value = Number(message.maxPlayers);
+    if (!Number.isInteger(value) || value < MIN_PLAYERS || value > MAX_PLAYERS) {
+      this.notify(ws, 'BAD_MAX_PLAYERS', '玩家名额只能是 2 到 10 人。');
+      return;
+    }
+    const current = activePlayers(this.state).length;
+    if (value < current) {
+      this.notify(ws, 'BAD_MAX_PLAYERS', '玩家名额不能少于当前 ' + current + ' 名玩家。');
+      return;
+    }
+    if (value === this.state.maxPlayers) return;
+    this.state.maxPlayers = value;
+    await this.persist();
+    this.broadcastState();
+  }
+
   async onStart(ws, player) {
     if (player.id !== this.state.hostId) {
       this.notify(ws, 'HOST_ONLY', '只有房主可以开始游戏。');
       return;
     }
-    if (!['lobby', 'finished'].includes(this.state.phase)) return;
+    if (this.state.phase !== 'lobby') {
+      this.notify(ws, 'NOT_IN_LOBBY', '要等全员确认再来一局；房主也可以先返回房间。');
+      return;
+    }
     await this.startRound(ws);
+  }
+
+  async onRematch(ws, player, message) {
+    if (this.state.phase !== 'finished') {
+      this.notify(ws, 'NOT_IN_LOBBY', '当前不是结算等待界面。');
+      return;
+    }
+    player.rematch = !!message.confirm;
+    const started = await this.maybeStartRematch(ws);
+    if (started) return;
+    await this.persist();
+    this.broadcastState();
+  }
+
+  async onKick(ws, player, message) {
+    if (player.id !== this.state.hostId) {
+      this.notify(ws, 'HOST_ONLY', '只有房主可以踢人。');
+      return;
+    }
+    const target = this.playerById(String(message.playerId || ''));
+    if (!target || target.leftRoom) {
+      this.notify(ws, 'NOT_FOUND', '这个玩家已经不在房间里了。');
+      return;
+    }
+    if (target.id === player.id) {
+      this.notify(ws, 'BAD_KICK', '不能踢出自己。');
+      return;
+    }
+    const phase = this.state.phase;
+    this.disconnectMember(target.id, KICK_CLOSE_CODE, 'kicked');
+    this.state.players = this.state.players.filter((p) => p.id !== target.id);
+    if (target.clientId && !this.state.kickedClients.includes(target.clientId)) {
+      this.state.kickedClients.push(target.clientId);
+    }
+    const lowerName = target.name.toLowerCase();
+    if (!this.state.kickedNames.includes(lowerName)) {
+      this.state.kickedNames.push(lowerName);
+    }
+    if (phase === 'playing' && this.state.round) {
+      this.state.round.participants = this.state.round.participants.filter((p) => p.id !== target.id);
+      if (activePlayers(this.state).length < MIN_PLAYERS) {
+        this.state.phase = 'lobby';
+        this.state.round = null;
+        this.state.feed = [];
+        for (const member of this.state.players) {
+          member.ready = member.role === ROLE_PLAYER && member.id === this.state.hostId;
+          member.rematch = false;
+        }
+      }
+    } else if (phase === 'finished') {
+      const started = await this.maybeStartRematch(ws);
+      if (started) return;
+    }
+    await this.persist();
+    this.broadcastState();
+  }
+
+  async maybeStartRematch(ws) {
+    if (!this.state || this.state.phase !== 'finished' || !this.state.round) return false;
+    const members = activeMembers(this.state);
+    if (!members.length || !members.every((p) => p.rematch)) return false;
+    await this.startRound(ws);
+    return this.state.phase === 'playing';
   }
 
   async startRound(ws) {
@@ -760,6 +899,7 @@ export class Room {
     };
     for (const player of state.players) {
       player.ready = player.role === ROLE_PLAYER && player.id === state.hostId;
+      player.rematch = false;
     }
     await this.persist();
     this.broadcastState();
@@ -864,6 +1004,7 @@ export class Room {
     });
     for (const player of state.players) {
       player.ready = player.role === ROLE_PLAYER && player.id === state.hostId;
+      player.rematch = false;
     }
     this.ensureHost();
   }
@@ -879,6 +1020,7 @@ export class Room {
     this.state.feed = [];
     for (const p of this.state.players) {
       p.ready = p.role === ROLE_PLAYER && p.id === this.state.hostId;
+      p.rematch = false;
     }
     this.ensureHost();
     await this.persist();
@@ -902,6 +1044,10 @@ export class Room {
         return;
       }
       this.ensureHost();
+      if (this.state.phase === 'finished') {
+        const started = await this.maybeStartRematch(null);
+        if (started) return;
+      }
       await this.persist();
       this.broadcastState();
     }
@@ -918,6 +1064,9 @@ export class Room {
     }
     if (!this.state) return;
     this.ensureHost();
+    if (this.state.phase === 'finished') {
+      await this.maybeStartRematch(null);
+    }
     if (this.socketsByPlayer.size === 0) {
       /* 保留房间一段时间，供断线重连 */
     }

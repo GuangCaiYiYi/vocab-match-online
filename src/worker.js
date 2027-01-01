@@ -4,7 +4,7 @@ import { Room } from './room.js';
 export { Room };
 
 const SERVICE_NAME = '词汇消消乐 · 联机版';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 
 function json(data, status, extraHeaders) {
   return new Response(JSON.stringify(data), {
@@ -34,7 +34,10 @@ async function handleApi(request, env, url) {
         hostSpectator: true,
         activityFeed: true,
         reactions: true,
-        actionCooldown: true
+        actionCooldown: true,
+        rematchConfirm: true,
+        kick: true,
+        changeMaxPlayers: true
       }
     });
   }
