@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import {
@@ -11,6 +12,7 @@ import {
 } from '../src/banks.js';
 
 const meta = getMetadata();
+const juniorHighData = JSON.parse(readFileSync(new URL('../data/juniorhigh.json', import.meta.url), 'utf8'));
 
 function unitScopes() {
   const out = [];
@@ -96,6 +98,19 @@ test('初中英语词库各难度都能抽满 12 对且不重复', () => {
       assert.equal(new Set(board.words.map((w) => w.answer)).size, size);
     }
   }
+});
+
+test('初中英语词库数据已整理，音标不混入中文释义', () => {
+  const words = juniorHighData.words;
+  assert.equal(words.length, 2286);
+  assert.ok(words.every((w) => !/[ˈˌəʃʒθðŋɑæɔɛɪʊʌɚɝɜɹɡ]/.test(w.answer)));
+  const byWord = new Map(words.map((w) => [w.word, w]));
+  assert.equal(byWord.get('New York').answer, '纽约');
+  assert.equal(byWord.get('according to').answer, '根据；依照');
+  assert.equal(byWord.get('steamed chicken soup').answer, '汽锅鸡');
+  assert.equal(byWord.get('fight against sb/sth').answer, '与……作战；与……作斗争');
+  assert.equal(byWord.get('Guest-Greeting Pine').answer, '迎客松');
+  assert.equal(byWord.get('Pete Roberts').answer, '皮特·罗伯茨');
 });
 
 test('联机规则：配对冷却和 24 张星布谷地表情包', () => {

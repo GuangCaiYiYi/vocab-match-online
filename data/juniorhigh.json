@@ -269,7 +269,7 @@
     },
     {
       "word": "goose",
-      "answer": "（pl. geese /ɡiːs/）鹅",
+      "answer": "（pl. geese）鹅",
       "ipa": "/ˈgus/",
       "pos": "n.",
       "level": "简单",
@@ -1085,7 +1085,7 @@
     },
     {
       "word": "across",
-      "answer": "在（ ）对面；横过",
+      "answer": "在……对面；横过",
       "ipa": "/əˈkrɔs/",
       "pos": "prep. / adv.",
       "level": "中等",
@@ -1213,7 +1213,7 @@
     },
     {
       "word": "at the back of",
-      "answer": "在（ ）后面",
+      "answer": "在……后面",
       "ipa": "/æt ðə ˈbæk ʌv/",
       "pos": "phr.",
       "level": "简单",
@@ -1797,7 +1797,7 @@
     },
     {
       "word": "act",
-      "answer": "扮演；行动 （戏剧等）一幕；行动",
+      "answer": "扮演；行动（戏剧等）一幕；行动",
       "ipa": "/ˈækt/",
       "pos": "v. / n.",
       "level": "简单",
@@ -1885,7 +1885,7 @@
     },
     {
       "word": "fall",
-      "answer": "进入；掉落；跌倒 （美式）秋天",
+      "answer": "进入；掉落；跌倒（美式）秋天",
       "ipa": "/ˈfɔl/",
       "pos": "v. / n.",
       "level": "简单",
@@ -1973,7 +1973,7 @@
     },
     {
       "word": "make use of",
-      "answer": "使用 ；利用",
+      "answer": "使用；利用",
       "ipa": "/ˈmek ˈjus ʌv/",
       "pos": "phr.",
       "level": "简单",
@@ -2189,7 +2189,7 @@
     },
     {
       "word": "break",
-      "answer": "休息；间断 （使）破碎；损坏",
+      "answer": "休息；间断（使）破碎；损坏",
       "ipa": "/ˈbrek/",
       "pos": "n. / v.",
       "level": "简单",
@@ -2245,7 +2245,7 @@
     },
     {
       "word": "outside",
-      "answer": "在（ ）外面 外面的",
+      "answer": "在……外面；外面的",
       "ipa": "/ˈaʊˈtsaɪd/",
       "pos": "adv. / prep. / adj.",
       "level": "中等",
@@ -3765,7 +3765,7 @@
     },
     {
       "word": "over there",
-      "answer": "在那边 在那里，在一定距离之外：指在离说话人一定距离的地方。 到那个地方，向那里：表示前往或指向某个地方。 （美国俚语）在美国：表示某人目前居住在美国",
+      "answer": "在那边 在那里，在一定距离之外：指在离说话人一定距离的地方。 到那个地方，向那里：表示前往或指向某个地方。（美国俚语）在美国：表示某人目前居住在美国",
       "ipa": "/ˈovɚ ˈðɛr/",
       "pos": "phr.",
       "level": "简单",
@@ -4365,9 +4365,9 @@
     },
     {
       "word": "soft drink",
-      "answer": "软饮料(不含酒精) n. 软饮料；不含酒精的饮料",
+      "answer": "软饮料（不含酒精）",
       "ipa": "/ˈsɑft ˈdrɪŋk/",
-      "pos": "phr.",
+      "pos": "n.",
       "level": "简单",
       "no": 546
     },
@@ -4885,7 +4885,7 @@
     },
     {
       "word": "New York",
-      "answer": "纽约 /njuː jɔːk/",
+      "answer": "纽约",
       "ipa": "/ˈnu ˈjɔrk/",
       "pos": "phr.",
       "level": "简单",
@@ -5181,7 +5181,7 @@
     },
     {
       "word": "experience",
-      "answer": "经历；经验 v 经历",
+      "answer": "经历；经验",
       "ipa": "/ɪˈkspɪriəns/",
       "pos": "n.",
       "level": "困难",
@@ -5949,7 +5949,7 @@
     },
     {
       "word": "at first",
-      "answer": "起初；最初 /æt fɜːst/",
+      "answer": "起初；最初",
       "ipa": "/æt ˈfɝst/",
       "pos": "phr.",
       "level": "简单",
@@ -5973,7 +5973,7 @@
     },
     {
       "word": "make money",
-      "answer": "赚钱 /meɪk ˈmʌni/",
+      "answer": "赚钱",
       "ipa": "/ˈmek ˈmʌni/",
       "pos": "phr.",
       "level": "简单",
@@ -6037,7 +6037,7 @@
     },
     {
       "word": "all over",
-      "answer": "到处；遍及 /ˈɔːl əʊvə(r)/",
+      "answer": "到处；遍及",
       "ipa": "/ˈɔl ˈovɚ/",
       "pos": "phr.",
       "level": "简单",
@@ -6077,7 +6077,7 @@
     },
     {
       "word": "go away",
-      "answer": "走开 /ɡəʊ əˈweɪ/",
+      "answer": "走开",
       "ipa": "/ˈgo əˈwe/",
       "pos": "phr.",
       "level": "简单",
@@ -6173,7 +6173,7 @@
     },
     {
       "word": "only if",
-      "answer": "只有 /ˈəʊnli ɪf/",
+      "answer": "只有",
       "ipa": "/ˈonli ˈɪf/",
       "pos": "phr.",
       "level": "简单",
@@ -6221,7 +6221,7 @@
     },
     {
       "word": "make a promise",
-      "answer": "许下诺言 /meɪk ə ˈprɒmɪs/",
+      "answer": "许下诺言",
       "ipa": "/ˈmek ə ˈprɑməs/",
       "pos": "phr.",
       "level": "中等",
@@ -6388,10 +6388,10 @@
       "no": 798
     },
     {
-      "word": "steamed",
-      "answer": "chicken soup 汽锅鸡",
+      "word": "steamed chicken soup",
+      "answer": "汽锅鸡",
       "ipa": "/ˈstimd/",
-      "pos": "adj.",
+      "pos": "n.",
       "level": "中等",
       "no": 799
     },
@@ -6557,7 +6557,7 @@
     },
     {
       "word": "fight",
-      "answer": "战斗；搏斗；斗争 (fought /fɔːt/) 打仗；打架",
+      "answer": "战斗；搏斗；斗争 (fought) 打仗；打架",
       "ipa": "/ˈfaɪt/",
       "pos": "n. / v.",
       "level": "简单",
@@ -6572,8 +6572,8 @@
       "no": 821
     },
     {
-      "word": "fight against sb",
-      "answer": "sth 与……作战； 与……作斗争",
+      "word": "fight against sb/sth",
+      "answer": "与……作战；与……作斗争",
       "ipa": "/ˈfaɪt əˈgɛnst/",
       "pos": "phr.",
       "level": "中等",
@@ -6629,7 +6629,7 @@
     },
     {
       "word": "forget",
-      "answer": "(forgot /fəˈɡɒt/)忘记；遗忘",
+      "answer": "(forgot)忘记；遗忘",
       "ipa": "/fɚˈgɛt/",
       "pos": "v.",
       "level": "中等",
@@ -6796,10 +6796,10 @@
       "no": 849
     },
     {
-      "word": "Guest-Greeting",
-      "answer": "Pine /paɪn/迎客松",
+      "word": "Guest-Greeting Pine",
+      "answer": "迎客松",
       "ipa": "/ˈgɛst ˈgritɪŋ/",
-      "pos": "phr.",
+      "pos": "n.",
       "level": "中等",
       "no": 850
     },
@@ -6828,8 +6828,8 @@
       "no": 853
     },
     {
-      "word": "Alexander",
-      "answer": "Garden亚历山大花园",
+      "word": "Alexander Garden",
+      "answer": "亚历山大花园",
       "ipa": "/ˌæləˈgzændɚ/",
       "pos": "n.",
       "level": "困难",
@@ -7253,7 +7253,7 @@
     },
     {
       "word": "text",
-      "answer": "正文；文本 （用手机给某人）发短信",
+      "answer": "正文；文本（用手机给某人）发短信",
       "ipa": "/ˈtɛkst/",
       "pos": "n. / v.",
       "level": "简单",
@@ -7477,7 +7477,7 @@
     },
     {
       "word": "Congratulations",
-      "answer": "! （对……表示）祝贺！",
+      "answer": "（对……表示）祝贺！",
       "ipa": "/kəˌngrætʃəˈleʃənz/",
       "pos": "n.",
       "level": "困难",
@@ -8045,7 +8045,7 @@
     },
     {
       "word": "shoot",
-      "answer": "幼苗； 嫩芽 (shot /ʃɒt/) 开（枪）； 射击",
+      "answer": "幼苗； 嫩芽 (shot) 开（枪）； 射击",
       "ipa": "/ˈʃut/",
       "pos": "n. / v.",
       "level": "简单",
@@ -8484,10 +8484,10 @@
       "no": 1060
     },
     {
-      "word": "the Arctic",
-      "answer": "Ocean 北冰洋",
+      "word": "the Arctic Ocean",
+      "answer": "北冰洋",
       "ipa": "/ðə ˈɑrktɪk/",
-      "pos": "phr.",
+      "pos": "n.",
       "level": "中等",
       "no": 1061
     },
@@ -8692,10 +8692,10 @@
       "no": 1086
     },
     {
-      "word": "hot and sour",
-      "answer": "soup 酸辣汤",
+      "word": "hot and sour soup",
+      "answer": "酸辣汤",
       "ipa": "/ˈhɑt ənd ˈsaʊɚ/",
-      "pos": "phr.",
+      "pos": "n.",
       "level": "简单",
       "no": 1087
     },
@@ -8733,7 +8733,7 @@
     },
     {
       "word": "dream",
-      "answer": "梦想；梦 (dreamt /dremt/或dreamed)做梦；梦见；梦想",
+      "answer": "梦想；梦（dreamt 或 dreamed）做梦；梦见；梦想",
       "ipa": "/ˈdrim/",
       "pos": "n. / v.",
       "level": "简单",
@@ -8797,7 +8797,7 @@
     },
     {
       "word": "warm up",
-      "answer": "p （使）活跃起来； 热身；预热",
+      "answer": "（使）活跃起来；热身；预热",
       "ipa": "/ˈwɔrm ʌp/",
       "pos": "phr.",
       "level": "简单",
@@ -8908,10 +8908,10 @@
       "no": 1113
     },
     {
-      "word": "according",
-      "answer": "to 根据；依照",
+      "word": "according to",
+      "answer": "根据；依照",
       "ipa": "/əˈkɔrdɪŋ/",
-      "pos": "adj. / adv.",
+      "pos": "prep.",
       "level": "困难",
       "no": 1114
     },
@@ -8973,7 +8973,7 @@
     },
     {
       "word": "wife",
-      "answer": "(pl. wives /waɪvz/) 妻子",
+      "answer": "(pl. wives) 妻子",
       "ipa": "/ˈwaɪf/",
       "pos": "n.",
       "level": "简单",
@@ -8981,7 +8981,7 @@
     },
     {
       "word": "separate",
-      "answer": "单独的；分开的 /ˈsepareɪt/（使）分开；（使）分离",
+      "answer": "单独的；分开的；（使）分开；（使）分离",
       "ipa": "/ˈsɛpɚˌet/",
       "pos": "adj. / v.",
       "level": "困难",
@@ -9021,7 +9021,7 @@
     },
     {
       "word": "yourself",
-      "answer": "(pl. yourselves /jɔːˈselvz/) 你自己；您自己",
+      "answer": "(pl. yourselves) 你自己；您自己",
       "ipa": "/jɚˈsɛlf/",
       "pos": "pron.",
       "level": "中等",
@@ -9069,7 +9069,7 @@
     },
     {
       "word": "fireman",
-      "answer": "(pl. firemen /ˈfaɪəmən/) 消防队员",
+      "answer": "(pl. firemen) 消防队员",
       "ipa": "/ˈfaɪrmən/",
       "pos": "n.",
       "level": "中等",
@@ -9221,7 +9221,7 @@
     },
     {
       "word": "stick",
-      "answer": "(stuck /stʌk/) 粘贴；将……刺入 枝条；棍",
+      "answer": "(stuck) 粘贴；将……刺入 枝条；棍",
       "ipa": "/ˈstɪk/",
       "pos": "v. / n.",
       "level": "简单",
@@ -9557,7 +9557,7 @@
     },
     {
       "word": "traffic",
-      "answer": "交通；运输 （非法）进行交易；做……买卖",
+      "answer": "交通；运输（非法）进行交易；做……买卖",
       "ipa": "/ˈtræfɪk/",
       "pos": "n. / v.",
       "level": "中等",
@@ -9581,7 +9581,7 @@
     },
     {
       "word": "transport",
-      "answer": "交通运输系统；旅行方式 /trænˈspɔːt/ 运输；运送",
+      "answer": "交通运输系统；旅行方式；运输；运送",
       "ipa": "/træˈnspɔrt/",
       "pos": "n. / v.",
       "level": "困难",
@@ -9637,7 +9637,7 @@
     },
     {
       "word": "shall",
-      "answer": "(should /ʃʊd/) 将；将要",
+      "answer": "(should) 将；将要",
       "ipa": "/ˈʃæl/",
       "pos": "modal v.",
       "level": "简单",
@@ -9988,8 +9988,8 @@
       "no": 1248
     },
     {
-      "word": "Pete",
-      "answer": "Roberts /ˈrɒbəts/皮特·罗伯茨",
+      "word": "Pete Roberts",
+      "answer": "皮特·罗伯茨",
       "ipa": "/ˈpit/",
       "pos": "n.",
       "level": "简单",
@@ -10365,7 +10365,7 @@
     },
     {
       "word": "pay",
-      "answer": "(paid /peɪd/) 付钱；付酬",
+      "answer": "(paid) 付钱；付酬",
       "ipa": "/ˈpe/",
       "pos": "v.",
       "level": "简单",
@@ -10421,7 +10421,7 @@
     },
     {
       "word": "medium",
-      "answer": "(pl. media /ˈmiːdiə/)媒介；手段",
+      "answer": "(pl. media)媒介；手段",
       "ipa": "/ˈmidiəm/",
       "pos": "n.",
       "level": "中等",
@@ -10725,7 +10725,7 @@
     },
     {
       "word": "deal",
-      "answer": "交易；协议；(dealt /delt/ dealt)对付",
+      "answer": "交易；协议；（dealt）对付",
       "ipa": "/ˈdil/",
       "pos": "n. / vi. / vt.",
       "level": "简单",
@@ -16933,7 +16933,7 @@
     },
     {
       "word": "honor",
-      "answer": "尊重；表示敬意 荣幸 ；荣誉",
+      "answer": "尊重；表示敬意 荣幸；荣誉",
       "ipa": "/ˈɑnɚ/",
       "pos": "v. / n.",
       "level": "简单",
@@ -17581,7 +17581,7 @@
     },
     {
       "word": "guy",
-      "answer": "（非正式）家伙； （pl.）伙计们",
+      "answer": "（非正式）家伙；（pl.）伙计们",
       "ipa": "/ˈgaɪ/",
       "pos": "n.",
       "level": "简单",
@@ -17621,7 +17621,7 @@
     },
     {
       "word": "oversleep",
-      "answer": "（overslept /ˌoʊvərˈslept/，overslept）睡过头；睡得太久",
+      "answer": "（overslept）睡过头；睡得太久",
       "ipa": "/ˌovɚˈslip/",
       "pos": "v.",
       "level": "困难",
